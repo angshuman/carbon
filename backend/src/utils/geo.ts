@@ -1,0 +1,93 @@
+/**
+ * Lightweight geospatial helpers (no heavy GIS deps required for MVP).
+ * Uses spherical approximation for polygon area.
+ */
+
+const EARTH_RADIUS_M = 6378137;
+
+function toRad(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
+/** Ring is [lng, lat][] — first/last may or may not be closed */
+function ringAreaM2(ring: number[][]): number {
+  if (ring.length < 3) return 0;
+  let total = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [lng1, lat1] = ring[i];
+    const [lng2, lat2] = ring[(i + 1) % ring.length];
+    total +=
+      toRad(lng2 - lng1) *
+      (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+  }
+  return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
+}
+
+export function polygonAreaHa(
+  geometry: { type: string; coordinates: unknown }
+): number {
+  const m2ToHa = 1 / 10000;
+  if (geometry.type === 'Polygon') {
+    const coords = geometry.coordinates as number[][][];
+    if (!coords?.length) return 0;
+    let area = ringAreaM2(coords[0]);
+    // subtract holes
+    for (let i = 1; i < coords.length; i++) {
+      area -= ringAreaM2(coords[i]);
+    }
+    return Math.max(0, area * m2ToHa);
+  }
+  if (geometry.type === 'MultiPolygon') {
+    const coords = geometry.coordinates as number[][][][];
+    let area = 0;
+    for (const poly of coords) {
+      area += polygonAreaHa({ type: 'Polygon', coordinates: poly });
+    }
+    return area;
+  }
+  return 0;
+}
+
+export function polygonCentroid(geometry: {
+  type: string;
+  coordinates: unknown;
+}): [number, number] | null {
+  let ring: number[][] | undefined;
+  if (geometry.type === 'Polygon') {
+    ring = (geometry.coordinates as number[][][])[0];
+  } else if (geometry.type === 'MultiPolygon') {
+    ring = (geometry.coordinates as number[][][][])[0]?.[0];
+  }
+  if (!ring?.length) return null;
+  let x = 0;
+  let y = 0;
+  let n = 0;
+  for (const [lng, lat] of ring) {
+    if (typeof lng === 'number' && typeof lat === 'number') {
+      x += lng;
+      y += lat;
+      n++;
+    }
+  }
+  if (!n) return null;
+  return [x / n, y / n];
+}
+
+/** Build a small square AOI around a point (degrees) — for geocode/search pin → region */
+export function squareAroundPoint(
+  lng: number,
+  lat: number,
+  halfSideKm = 1
+): { type: 'Polygon'; coordinates: number[][][] } {
+  // rough degrees: 1 deg lat ≈ 111 km; lng scales with cos(lat)
+  const dLat = halfSideKm / 111;
+  const dLng = halfSideKm / (111 * Math.cos(toRad(lat)) || 1);
+  const ring = [
+    [lng - dLng, lat - dLat],
+    [lng + dLng, lat - dLat],
+    [lng + dLng, lat + dLat],
+    [lng - dLng, lat + dLat],
+    [lng - dLng, lat - dLat],
+  ];
+  return { type: 'Polygon', coordinates: [ring] };
+}

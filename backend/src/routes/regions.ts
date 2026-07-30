@@ -1,0 +1,231 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { Region } from '../models/Region';
+import { Organization } from '../models/Organization';
+import { authenticate, requireRoles } from '../middleware/auth';
+import { requireValidLicense } from '../middleware/license';
+import { AppError, NotFoundError } from '../utils/errors';
+import { polygonAreaHa, polygonCentroid, squareAroundPoint } from '../utils/geo';
+import { geocodeSearch } from '../services/geocode';
+
+const router = Router();
+router.use(authenticate);
+
+const geometrySchema = z.object({
+  type: z.enum(['Polygon', 'MultiPolygon']),
+  coordinates: z.array(z.any()),
+});
+
+const createSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().optional(),
+  landType: z.string().default('wetland'),
+  geometry: geometrySchema.optional(),
+  /** Create region from lat/lng + optional buffer km */
+  center: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      halfSideKm: z.number().positive().max(100).optional(),
+    })
+    .optional(),
+  source: z
+    .enum(['map_draw', 'geocode', 'google_earth', 'geojson_upload', 'kml_upload'])
+    .default('map_draw'),
+  externalRefs: z
+    .object({
+      googleEarthAssetId: z.string().optional(),
+      googlePlaceId: z.string().optional(),
+      address: z.string().optional(),
+    })
+    .optional(),
+  tags: z.array(z.string()).optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+router.get('/', async (req, res) => {
+  const landType = req.query.landType as string | undefined;
+  const filter: Record<string, unknown> = {
+    organizationId: req.user!.organizationId,
+  };
+  if (landType) filter.landType = landType;
+
+  const regions = await Region.find(filter).sort({ updatedAt: -1 });
+  res.json({ regions });
+});
+
+/** Search locations (Google Maps if key set, else Nominatim) — must be before /:id */
+router.get('/tools/geocode', async (req, res) => {
+  const q = z.string().min(1).parse(req.query.q);
+  const results = await geocodeSearch(q);
+  res.json({ results });
+});
+
+router.get('/:id', async (req, res) => {
+  const region = await Region.findOne({
+    _id: req.params.id,
+    organizationId: req.user!.organizationId,
+  });
+  if (!region) throw new NotFoundError('Region not found');
+  res.json({ region });
+});
+
+router.post(
+  '/',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const body = createSchema.parse(req.body);
+
+    const org = await Organization.findById(req.user!.organizationId);
+    if (!org) throw new NotFoundError('Organization not found');
+
+    const count = await Region.countDocuments({ organizationId: org._id });
+    if (count >= org.features.maxRegions) {
+      throw new AppError(
+        `Region limit reached (${org.features.maxRegions}). Upgrade license.`,
+        402,
+        'REGION_LIMIT'
+      );
+    }
+
+    let geometry = body.geometry;
+    if (!geometry && body.center) {
+      geometry = squareAroundPoint(
+        body.center.lng,
+        body.center.lat,
+        body.center.halfSideKm ?? 1
+      );
+    }
+    if (!geometry) {
+      throw new AppError('Provide geometry (GeoJSON) or center lat/lng', 400);
+    }
+
+    const areaHa = polygonAreaHa(geometry);
+    const centroid = polygonCentroid(geometry);
+    const center = centroid
+      ? { type: 'Point' as const, coordinates: centroid }
+      : body.center
+        ? {
+            type: 'Point' as const,
+            coordinates: [body.center.lng, body.center.lat] as [number, number],
+          }
+        : undefined;
+
+    const region = await Region.create({
+      organizationId: req.user!.organizationId,
+      createdBy: req.user!.id,
+      name: body.name,
+      description: body.description,
+      landType: body.landType,
+      geometry,
+      center,
+      areaHa,
+      source: body.source,
+      externalRefs: body.externalRefs,
+      tags: body.tags ?? [],
+      metadata: body.metadata,
+    });
+
+    res.status(201).json({ region });
+  }
+);
+
+router.patch(
+  '/:id',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const body = z
+      .object({
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        landType: z.string().optional(),
+        geometry: geometrySchema.optional(),
+        tags: z.array(z.string()).optional(),
+        metadata: z.record(z.unknown()).optional(),
+      })
+      .parse(req.body);
+
+    const region = await Region.findOne({
+      _id: req.params.id,
+      organizationId: req.user!.organizationId,
+    });
+    if (!region) throw new NotFoundError('Region not found');
+
+    if (body.name !== undefined) region.name = body.name;
+    if (body.description !== undefined) region.description = body.description;
+    if (body.landType !== undefined) region.landType = body.landType;
+    if (body.tags !== undefined) region.tags = body.tags;
+    if (body.metadata !== undefined) region.metadata = body.metadata;
+    if (body.geometry) {
+      region.geometry = body.geometry;
+      region.areaHa = polygonAreaHa(body.geometry);
+      const c = polygonCentroid(body.geometry);
+      if (c) region.center = { type: 'Point', coordinates: c };
+    }
+    await region.save();
+    res.json({ region });
+  }
+);
+
+router.delete(
+  '/:id',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const region = await Region.findOneAndDelete({
+      _id: req.params.id,
+      organizationId: req.user!.organizationId,
+    });
+    if (!region) throw new NotFoundError('Region not found');
+    res.json({ ok: true });
+  }
+);
+
+/**
+ * Import a region from Google Earth style payload.
+ * Accepts GeoJSON geometry (user exports from Earth) + optional asset id.
+ */
+router.post(
+  '/import/google-earth',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const body = z
+      .object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        landType: z.string().default('wetland'),
+        geometry: geometrySchema,
+        googleEarthAssetId: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+      })
+      .parse(req.body);
+
+    const areaHa = polygonAreaHa(body.geometry);
+    const centroid = polygonCentroid(body.geometry);
+
+    const region = await Region.create({
+      organizationId: req.user!.organizationId,
+      createdBy: req.user!.id,
+      name: body.name,
+      description: body.description,
+      landType: body.landType,
+      geometry: body.geometry,
+      center: centroid
+        ? { type: 'Point', coordinates: centroid }
+        : undefined,
+      areaHa,
+      source: 'google_earth',
+      externalRefs: {
+        googleEarthAssetId: body.googleEarthAssetId,
+      },
+      tags: body.tags ?? [],
+    });
+
+    res.status(201).json({ region });
+  }
+);
+
+export default router;
