@@ -90,8 +90,8 @@ export default function DashboardPage() {
             </Link>
           </div>
           <p className="mt-4 text-xs text-slate-500">
-            Land type today: <strong>wetland</strong>. More types plug into the same
-            registry without schema rewrites.
+            Land cover is <strong>auto-detected</strong> from live GEE (wetland, forest,
+            grassland, cropland, mosaic) — not assumed.
           </p>
         </div>
 

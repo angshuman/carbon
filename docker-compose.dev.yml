@@ -1,0 +1,54 @@
+# Development stack with hot reload (optional)
+# Usage:
+#   docker compose -f docker-compose.dev.yml up --build
+#
+# Prefer local `npm run dev` for day-to-day coding; use this when you want
+# Mongo + containers only.
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata_dev:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: carbon
+
+  backend:
+    image: node:20-alpine
+    working_dir: /app
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/carbon
+      NODE_ENV: development
+      GEE_PRIVATE_KEY_PATH: /app/secrets/gee-service-account.json
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+      - ./backend/secrets:/app/secrets:ro
+    depends_on:
+      - mongo
+    command: sh -c "npm install && npm run dev"
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
+    command: sh -c "npm install && npm run dev"
+
+volumes:
+  mongodata_dev:
+  backend_node_modules:
+  frontend_node_modules:

@@ -155,8 +155,31 @@ carbon/
 └── docker-compose.yml
 ```
 
-## Docker (full stack)
+## Docker (recommended for local run)
+
+Dev servers are optional. Prefer containers:
 
 ```bash
+# requires Docker Desktop / Engine
+# secrets live in backend/.env (not committed); GEE key in backend/secrets/
+
 docker compose up --build
+```
+
+| Service | URL |
+|---------|-----|
+| Web UI | http://localhost:3000 |
+| API | http://localhost:8000/api/health |
+| Mongo | internal only (`mongo:27017`) |
+
+Stop:
+
+```bash
+docker compose down
+```
+
+Hot-reload containers (optional):
+
+```bash
+docker compose -f docker-compose.dev.yml up --build
 ```

@@ -35,6 +35,23 @@ export interface IRegion extends Document {
     address?: string;
   };
   tags: string[];
+  /**
+   * Project-level index of agent reasoning runs (report generation, etc.).
+   * Full entry detail lives on the Report; this keeps an audit trail on the AOI/project.
+   */
+  agentRuns?: Array<{
+    runId: string;
+    reportId?: string;
+    agent: string;
+    goal: string;
+    status: string;
+    startedAt: string;
+    completedAt?: string;
+    summary?: string;
+    entryCount?: number;
+    warningCount?: number;
+    errorCount?: number;
+  }>;
   metadata?: Record<string, unknown>;
   createdAt: Date;
   updatedAt: Date;
@@ -51,7 +68,8 @@ const regionSchema = new Schema<IRegion>(
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true, trim: true },
     description: { type: String },
-    landType: { type: String, required: true, default: 'wetland', index: true },
+    /** auto/detect = not yet classified; updated by calculation agent from live RS */
+    landType: { type: String, required: true, default: 'auto', index: true },
     geometry: {
       type: { type: String, enum: ['Polygon', 'MultiPolygon'], required: true },
       coordinates: { type: Schema.Types.Mixed, required: true },
@@ -75,6 +93,24 @@ const regionSchema = new Schema<IRegion>(
       address: String,
     },
     tags: { type: [String], default: [] },
+    agentRuns: {
+      type: [
+        {
+          runId: String,
+          reportId: String,
+          agent: String,
+          goal: String,
+          status: String,
+          startedAt: String,
+          completedAt: String,
+          summary: String,
+          entryCount: Number,
+          warningCount: Number,
+          errorCount: Number,
+        },
+      ],
+      default: [],
+    },
     metadata: { type: Schema.Types.Mixed },
   },
   { timestamps: true }

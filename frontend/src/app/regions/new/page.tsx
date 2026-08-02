@@ -16,7 +16,7 @@ export default function NewRegionPage() {
   const [tab, setTab] = useState<Tab>('map');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [landType, setLandType] = useState('wetland');
+  const [landType, setLandType] = useState('auto');
   const [geometry, setGeometry] = useState<DrawnGeometry | null>(null);
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<
@@ -144,9 +144,15 @@ export default function NewRegionPage() {
               onChange={(e) => setLandType(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
-              <option value="wetland">Wetland</option>
-              {/* Future land types appear here when registered */}
+              <option value="auto">Auto-detect from satellite (recommended)</option>
+              <option value="wetland">Hint: wetland</option>
+              <option value="forest">Hint: forest</option>
+              <option value="grassland">Hint: grassland</option>
+              <option value="cropland">Hint: cropland</option>
             </select>
+            <p className="text-xs text-slate-500 mt-1">
+              Calculations always re-identify cover with live GEE; this is only a prior hint.
+            </p>
           </label>
         </div>
         <label className="block">

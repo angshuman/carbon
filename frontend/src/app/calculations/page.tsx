@@ -29,9 +29,10 @@ export default function CalculationsPage() {
       const { calculation } = await api.runCalculation({
         regionId,
         projectionYears: years,
-        useGee: true,
       });
       setCalcs((c) => [calculation, ...c]);
+      window.location.href = `/calculations/${calculation._id}/review`;
+      return;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -100,6 +101,7 @@ export default function CalculationsPage() {
             <tr>
               <th className="px-4 py-3 font-medium">Region</th>
               <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Review</th>
               <th className="px-4 py-3 font-medium">t CO₂e / yr</th>
               <th className="px-4 py-3 font-medium">Range</th>
               <th className="px-4 py-3 font-medium">Method</th>
@@ -114,6 +116,14 @@ export default function CalculationsPage() {
                   </Link>
                 </td>
                 <td className="px-4 py-3 capitalize">{c.status}</td>
+                <td className="px-4 py-3">
+                  <Link
+                    href={`/calculations/${c._id}/review`}
+                    className="text-brand-700 font-medium capitalize text-sm"
+                  >
+                    {(c.reviewStatus || 'review').replace('_', ' ')} →
+                  </Link>
+                </td>
                 <td className="px-4 py-3 font-medium">
                   {c.result?.annualSequestrationTco2e.toFixed(2) ?? '—'}
                 </td>
@@ -129,7 +139,7 @@ export default function CalculationsPage() {
             ))}
             {!calcs.length && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                   No calculations yet
                 </td>
               </tr>

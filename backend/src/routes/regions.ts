@@ -70,6 +70,20 @@ router.get('/:id', async (req, res) => {
   res.json({ region });
 });
 
+/** Project-level agent run index (reasoning logs stay with the AOI/project) */
+router.get('/:id/agent-runs', async (req, res) => {
+  const region = await Region.findOne({
+    _id: req.params.id,
+    organizationId: req.user!.organizationId,
+  }).select('name agentRuns');
+  if (!region) throw new NotFoundError('Region not found');
+  res.json({
+    regionId: region._id,
+    name: region.name,
+    agentRuns: [...(region.agentRuns || [])].reverse(),
+  });
+});
+
 router.post(
   '/',
   requireValidLicense,

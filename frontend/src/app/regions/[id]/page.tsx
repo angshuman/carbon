@@ -17,14 +17,32 @@ export default function RegionDetailPage() {
   const [region, setRegion] = useState<Region | null>(null);
   const [calcs, setCalcs] = useState<Calculation[]>([]);
   const [years, setYears] = useState(20);
-  const [useGee, setUseGee] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [agentRuns, setAgentRuns] = useState<
+    Array<{
+      runId: string;
+      reportId?: string;
+      agent: string;
+      goal: string;
+      status: string;
+      startedAt: string;
+      completedAt?: string;
+      summary?: string;
+      entryCount?: number;
+      warningCount?: number;
+      errorCount?: number;
+    }>
+  >([]);
 
   useEffect(() => {
     api.getRegion(id).then((d) => setRegion(d.region)).catch((e) => setError(e.message));
     api.listCalculations(id).then((d) => setCalcs(d.calculations)).catch(console.error);
+    api
+      .getRegionAgentRuns(id)
+      .then((d) => setAgentRuns(d.agentRuns))
+      .catch(console.error);
   }, [id]);
 
   async function runCalc() {
@@ -35,13 +53,12 @@ export default function RegionDetailPage() {
       const { calculation } = await api.runCalculation({
         regionId: id,
         projectionYears: years,
-        useGee,
         includeMethaneNote: true,
       });
       setCalcs((c) => [calculation, ...c]);
-      setMessage(
-        `Done: ${calculation.result?.annualSequestrationTco2e.toFixed(2)} t CO₂e/yr`
-      );
+      // Always land on review gate before report
+      router.push(`/calculations/${calculation._id}/review`);
+      return;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Calculation failed');
     } finally {
@@ -49,19 +66,8 @@ export default function RegionDetailPage() {
     }
   }
 
-  async function makeReport(calcId: string) {
-    setBusy(true);
-    setError('');
-    try {
-      const { report } = await api.createReport({
-        calculationId: calcId,
-        useAi: true,
-      });
-      router.push(`/reports/${report._id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Report failed');
-      setBusy(false);
-    }
+  function openReview(calcId: string) {
+    router.push(`/calculations/${calcId}/review`);
   }
 
   if (!region && !error) {
@@ -121,20 +127,16 @@ export default function RegionDetailPage() {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </label>
-            <label className="flex items-center gap-2 text-sm mb-4">
-              <input
-                type="checkbox"
-                checked={useGee}
-                onChange={(e) => setUseGee(e.target.checked)}
-              />
-              Use GEE wetland classification (mock if unconfigured)
-            </label>
+            <p className="text-xs text-slate-500 mb-4">
+              Live GEE identifies land cover first (forest, wetland, grassland, cropland,
+              mosaic…). Carbon pathway follows detection — wetland is not assumed.
+            </p>
             <button
               onClick={runCalc}
               disabled={busy}
               className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-60"
             >
-              {busy ? 'Running…' : 'Run calculation'}
+              {busy ? 'Identifying & calculating…' : 'Identify cover & estimate carbon'}
             </button>
             {message && <p className="mt-2 text-sm text-brand-700">{message}</p>}
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
@@ -161,6 +163,12 @@ export default function RegionDetailPage() {
                     </div>
                     {c.result && (
                       <>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          Detected: <span className="font-medium text-slate-700">{c.landType}</span>
+                          {c.priorLandType && c.priorLandType !== c.landType
+                            ? ` (was ${c.priorLandType})`
+                            : ''}
+                        </div>
                         <div className="mt-1">
                           <strong>
                             {c.result.annualSequestrationTco2e.toFixed(2)}
@@ -169,14 +177,66 @@ export default function RegionDetailPage() {
                           {c.result.annualSequestrationTco2eLow.toFixed(1)}–
                           {c.result.annualSequestrationTco2eHigh.toFixed(1)})
                         </div>
+                        <div className="text-[11px] text-slate-400 truncate" title={c.result.method}>
+                          {c.result.method}
+                        </div>
                         <button
-                          onClick={() => makeReport(c._id)}
-                          disabled={busy}
+                          onClick={() => openReview(c._id)}
                           className="mt-2 text-brand-700 font-medium"
                         >
-                          Generate report →
+                          {c.reviewStatus === 'approved'
+                            ? 'View review / report →'
+                            : 'Review map & numbers →'}
                         </button>
+                        {c.reviewStatus && (
+                          <div className="text-[11px] text-slate-400 capitalize mt-0.5">
+                            Review: {c.reviewStatus.replace('_', ' ')}
+                          </div>
+                        )}
                       </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-5">
+            <h2 className="font-semibold mb-1">Project agent runs</h2>
+            <p className="text-xs text-slate-500 mb-3">
+              Reasoning logs stay with this project (region). Open a report to
+              inspect full step-by-step traces.
+            </p>
+            {agentRuns.length === 0 ? (
+              <p className="text-sm text-slate-500">No agent runs yet</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {agentRuns.slice(0, 10).map((r) => (
+                  <li
+                    key={r.runId}
+                    className="bg-white border border-indigo-100 rounded-lg p-3"
+                  >
+                    <div className="flex justify-between gap-2">
+                      <span className="font-medium capitalize">{r.status}</span>
+                      <span className="text-xs text-slate-400">
+                        {new Date(r.startedAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-600 mt-1 line-clamp-2">
+                      {r.summary || r.goal}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1">
+                      {r.agent}
+                      {r.entryCount != null ? ` · ${r.entryCount} steps` : ''}
+                      {r.warningCount ? ` · ${r.warningCount} warnings` : ''}
+                    </div>
+                    {r.reportId && (
+                      <Link
+                        href={`/reports/${r.reportId}`}
+                        className="text-brand-700 text-xs font-medium mt-1 inline-block"
+                      >
+                        Open report & full log →
+                      </Link>
                     )}
                   </li>
                 ))}

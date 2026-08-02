@@ -15,8 +15,7 @@ router.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     services: {
-      gee: geeConfigured ? 'configured' : 'not_configured',
-      geeMode: geeConfigured ? 'live' : process.env.GEE_ALLOW_MOCK === 'true' ? 'mock_allowed' : 'live_required',
+      gee: geeConfigured ? 'live' : 'not_configured',
       openai: isOpenAiConfigured() ? 'configured' : 'template',
     },
   });

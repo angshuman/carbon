@@ -3,35 +3,40 @@ import path from 'path';
 import { env } from '../config/env';
 import type { IRegionGeometry } from '../models/Region';
 import { AppError } from '../utils/errors';
+import { classifyLandCover, type LandCoverDecision } from './landCover';
 
 /**
- * Google Earth Engine integration — live Sentinel-2 + Dynamic World analysis.
- *
- * Requires:
- *   GEE_SERVICE_ACCOUNT_EMAIL
- *   GEE_PRIVATE_KEY_PATH  (path to service-account JSON key)
- *   GEE_PROJECT           (GCP project id; can also come from the JSON)
- *
- * Set GEE_ALLOW_MOCK=true only if you intentionally want mock fallback.
+ * Live GEE land-cover identification + spectral features.
+ * Does NOT assume wetland — classifies the AOI then derives measures.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type EeModule = any;
 
-export interface GeeAnalysisResult {
-  mode: 'live' | 'mock';
+export interface AoiLandCoverAnalysis {
+  mode: 'live';
+  decision: LandCoverDecision;
+  /** @deprecated use decision.wetlandFraction — kept for older report code */
   wetlandFraction: number;
-  subtypeFractions: Record<string, number>;
+  /** Wetland subtype mix when wetland area is present */
+  wetlandSubtypeFractions: Record<string, number>;
   features: {
     meanNdvi?: number;
     meanEvi?: number;
     meanNdwi?: number;
     inundationFrequency?: number;
     yearRange?: string;
+    centroidLat?: number;
+    centroidLng?: number;
     dynamicWorld?: Record<string, number>;
   };
   notes: string[];
 }
+
+/** Back-compat alias shape */
+export type GeeAnalysisResult = AoiLandCoverAnalysis & {
+  subtypeFractions: Record<string, number>;
+};
 
 let eeInitPromise: Promise<EeModule> | null = null;
 
@@ -39,7 +44,6 @@ export function isGeeConfigured(): boolean {
   if (!env.geePrivateKeyPath) return false;
   const keyPath = resolveKeyPath(env.geePrivateKeyPath);
   if (!fs.existsSync(keyPath)) return false;
-  // Project can come from env or from the key JSON itself
   if (env.geeProject) return true;
   try {
     const key = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as { project_id?: string };
@@ -51,7 +55,6 @@ export function isGeeConfigured(): boolean {
 
 function resolveKeyPath(p: string): string {
   if (path.isAbsolute(p)) return p;
-  // Relative to backend package root
   return path.resolve(__dirname, '../../', p);
 }
 
@@ -62,7 +65,7 @@ function loadServiceAccount(): {
 } {
   if (!env.geePrivateKeyPath) {
     throw new AppError(
-      'GEE_PRIVATE_KEY_PATH is not set. Place your service-account JSON and set the path in backend/.env',
+      'GEE_PRIVATE_KEY_PATH is not set. Live Google Earth Engine is required.',
       503,
       'GEE_NOT_CONFIGURED'
     );
@@ -97,7 +100,6 @@ async function getEe(): Promise<EeModule> {
   if (eeInitPromise) return eeInitPromise;
 
   eeInitPromise = (async () => {
-    // Dynamic require so TypeScript builds without always needing types
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const ee = require('@google/earthengine') as EeModule;
     const { key, project } = loadServiceAccount();
@@ -131,7 +133,9 @@ async function getEe(): Promise<EeModule> {
   }
 }
 
-function eeEvaluate<T>(computed: { evaluate: (cb: (result: T, err?: Error) => void) => void }): Promise<T> {
+function eeEvaluate<T>(computed: {
+  evaluate: (cb: (result: T, err?: Error) => void) => void;
+}): Promise<T> {
   return new Promise((resolve, reject) => {
     computed.evaluate((result, err) => {
       if (err) reject(err instanceof Error ? err : new Error(String(err)));
@@ -141,35 +145,26 @@ function eeEvaluate<T>(computed: { evaluate: (cb: (result: T, err?: Error) => vo
 }
 
 /**
- * Run wetland classification + feature extraction for an AOI.
- * Uses Dynamic World land-cover probabilities + Sentinel-2 spectral indices.
+ * Identify land cover for any AOI (not wetland-assumed) via Dynamic World + Sentinel-2.
  */
-export async function analyzeWetlandAoi(
+export async function analyzeAoiLandCover(
   geometry: IRegionGeometry,
   areaHa: number
-): Promise<GeeAnalysisResult> {
-  const allowMock = (process.env.GEE_ALLOW_MOCK ?? 'false').toLowerCase() === 'true';
-
+): Promise<AoiLandCoverAnalysis> {
+  void areaHa;
   if (!isGeeConfigured()) {
-    if (allowMock) {
-      return mockAnalyze(geometry, areaHa, 'GEE not configured; GEE_ALLOW_MOCK=true');
-    }
     throw new AppError(
-      'Google Earth Engine is not configured. Set GEE_PRIVATE_KEY_PATH and GEE_PROJECT (and register the service account with Earth Engine). Or set GEE_ALLOW_MOCK=true for demos only.',
+      'Google Earth Engine is not configured. Set GEE_PRIVATE_KEY_PATH and GEE_PROJECT.',
       503,
       'GEE_NOT_CONFIGURED'
     );
   }
 
   try {
-    return await liveAnalyze(geometry, areaHa);
+    return await liveLandCoverAnalyze(geometry);
   } catch (err) {
-    console.error('GEE live analysis failed:', err);
-    if (allowMock) {
-      const mock = await mockAnalyze(geometry, areaHa, 'Live GEE failed; mock fallback');
-      mock.notes.push(err instanceof Error ? err.message : String(err));
-      return mock;
-    }
+    if (err instanceof AppError) throw err;
+    console.error('GEE land-cover analysis failed:', err);
     throw new AppError(
       `Google Earth Engine analysis failed: ${err instanceof Error ? err.message : String(err)}`,
       502,
@@ -178,19 +173,27 @@ export async function analyzeWetlandAoi(
   }
 }
 
-async function liveAnalyze(
+/** @deprecated Use analyzeAoiLandCover — kept for callers expecting wetland-shaped result */
+export async function analyzeWetlandAoi(
   geometry: IRegionGeometry,
   areaHa: number
 ): Promise<GeeAnalysisResult> {
-  void areaHa;
-  const ee = await getEe();
+  const r = await analyzeAoiLandCover(geometry, areaHa);
+  return {
+    ...r,
+    subtypeFractions: r.wetlandSubtypeFractions,
+  };
+}
 
+async function liveLandCoverAnalyze(
+  geometry: IRegionGeometry
+): Promise<AoiLandCoverAnalysis> {
+  const ee = await getEe();
   const region = ee.Geometry(geometry);
   const start = '2023-01-01';
   const end = '2025-12-31';
   const yearRange = `${start.slice(0, 4)}-${end.slice(0, 4)}`;
 
-  // --- Dynamic World: land cover class probabilities (10 m) ---
   const dw = ee
     .ImageCollection('GOOGLE/DYNAMICWORLD/V1')
     .filterBounds(region)
@@ -225,7 +228,6 @@ async function liveAnalyze(
     })
   )) as Record<string, number | null>;
 
-  // --- Sentinel-2 surface reflectance: NDVI / EVI / NDWI ---
   const s2 = ee
     .ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
     .filterBounds(region)
@@ -233,7 +235,6 @@ async function liveAnalyze(
     .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 40))
     .map((img: EeModule) => {
       const scl = img.select('SCL');
-      // Keep vegetation, bare, water, unclassified; drop cloud/shadow/snow-ish
       const mask = scl
         .eq(4)
         .or(scl.eq(5))
@@ -253,7 +254,6 @@ async function liveAnalyze(
     const median = s2.median();
     const ndvi = median.normalizedDifference(['B8', 'B4']).rename('NDVI');
     const ndwi = median.normalizedDifference(['B3', 'B8']).rename('NDWI');
-    // EVI = 2.5 * (NIR - Red) / (NIR + 6*Red - 7.5*Blue + 1)
     const evi = median
       .expression('2.5 * (NIR - RED) / (NIR + 6 * RED - 7.5 * BLUE + 1)', {
         NIR: median.select('B8'),
@@ -278,79 +278,76 @@ async function liveAnalyze(
     meanNdwi = num(idxStats.NDWI);
   }
 
-  // Centroid lat for coastal / tropical priors
-  const centroid = await eeEvaluate<{ coordinates: [number, number] }>(region.centroid(1));
+  const centroid = await eeEvaluate<{ coordinates: [number, number] }>(
+    region.centroid(1)
+  );
+  const lng = centroid?.coordinates?.[0] ?? 0;
   const lat = centroid?.coordinates?.[1] ?? 0;
-  const absLat = Math.abs(lat);
 
-  const water = clamp01(num(dwStats.water) ?? 0);
-  const flooded = clamp01(num(dwStats.flooded_vegetation) ?? 0);
-  const trees = clamp01(num(dwStats.trees) ?? 0);
-  const grass = clamp01(num(dwStats.grass) ?? 0);
-  const scrub = clamp01(num(dwStats.shrub_and_scrub) ?? 0);
-  const crops = clamp01(num(dwStats.crops) ?? 0);
-  const bare = clamp01(num(dwStats.bare) ?? 0);
-  const built = clamp01(num(dwStats.built) ?? 0);
+  const decision = classifyLandCover(
+    {
+      water: num(dwStats.water),
+      trees: num(dwStats.trees),
+      grass: num(dwStats.grass),
+      flooded_vegetation: num(dwStats.flooded_vegetation),
+      crops: num(dwStats.crops),
+      shrub_and_scrub: num(dwStats.shrub_and_scrub),
+      built: num(dwStats.built),
+      bare: num(dwStats.bare),
+      snow_and_ice: num(dwStats.snow_and_ice),
+    },
+    { meanNdvi, meanNdwi, lat }
+  );
 
-  // Wetland-relevant fraction of AOI (screening-level)
-  let wetlandFraction = clamp01(flooded + water * 0.55 + grass * 0.15 + scrub * 0.1);
-  // Spectral boost if green + wet
-  if (meanNdwi != null && meanNdvi != null) {
-    if (meanNdwi > 0.1 && meanNdvi > 0.25) {
-      wetlandFraction = clamp01(wetlandFraction + 0.1);
-    }
-  }
-  // Cap by non-urban residual
-  wetlandFraction = clamp01(Math.min(wetlandFraction, 1 - built * 0.8));
-  wetlandFraction = Math.max(wetlandFraction, flooded); // at least flooded_vegetation
-
-  const subtypeFractions = deriveSubtypeFractions({
-    lat: absLat,
-    water,
-    flooded,
-    trees,
-    grass,
-    scrub,
-    crops,
-    bare,
+  const wetlandSubtypeFractions = deriveWetlandSubtypeFractions({
+    lat: Math.abs(lat),
+    water: decision.dynamicWorld.water,
+    flooded: decision.dynamicWorld.flooded_vegetation,
+    trees: decision.dynamicWorld.trees,
+    grass: decision.dynamicWorld.grass,
+    scrub: decision.dynamicWorld.shrub_and_scrub,
+    crops: decision.dynamicWorld.crops,
+    bare: decision.dynamicWorld.bare,
     meanNdvi,
     meanNdwi,
   });
 
-  const inundationFrequency = clamp01(water * 0.6 + flooded * 0.4);
+  const inundationFrequency = clamp01(
+    decision.dynamicWorld.water * 0.6 +
+      decision.dynamicWorld.flooded_vegetation * 0.4
+  );
 
   return {
     mode: 'live',
-    wetlandFraction: round4(wetlandFraction),
-    subtypeFractions,
+    decision,
+    wetlandFraction: decision.wetlandFraction,
+    wetlandSubtypeFractions,
     features: {
       meanNdvi: meanNdvi != null ? round4(meanNdvi) : undefined,
       meanEvi: meanEvi != null ? round4(meanEvi) : undefined,
       meanNdwi: meanNdwi != null ? round4(meanNdwi) : undefined,
       inundationFrequency: round4(inundationFrequency),
       yearRange,
+      centroidLat: round4(lat),
+      centroidLng: round4(lng),
       dynamicWorld: {
-        water: round4(water),
-        flooded_vegetation: round4(flooded),
-        trees: round4(trees),
-        grass: round4(grass),
-        shrub_and_scrub: round4(scrub),
-        crops: round4(crops),
-        bare: round4(bare),
-        built: round4(built),
+        ...Object.fromEntries(
+          Object.entries(decision.dynamicWorld).map(([k, v]) => [k, round4(v)])
+        ),
         scenes: dwCount,
         s2Scenes: s2Count ?? 0,
       },
     },
     notes: [
-      'Live Google Earth Engine analysis (Dynamic World + Sentinel-2 SR).',
-      'Wetland fraction and subtype mix are screening-level remote-sensing proxies, not field-validated classes.',
-      'Subtype rates still use literature tables; RS drives area mix and wetland extent.',
+      'Live GEE land-cover identification (Dynamic World + Sentinel-2) — land type is detected, not assumed.',
+      `Primary classification: ${decision.primaryLandType} (confidence ${(decision.primaryConfidence * 100).toFixed(1)}%).`,
+      ...decision.reasoning.slice(0, 6),
+      'Carbon rates remain literature screening defaults applied to RS-derived extents.',
     ],
   };
 }
 
-function deriveSubtypeFractions(input: {
+function deriveWetlandSubtypeFractions(input: {
   lat: number;
   water: number;
   flooded: number;
@@ -365,7 +362,6 @@ function deriveSubtypeFractions(input: {
   const tropical = input.lat < 25;
   const coastalWet = input.water + input.flooded;
 
-  // Start with ecological priors, then reweight with RS
   let mangroves = tropical ? 0.2 + input.trees * 0.35 + coastalWet * 0.2 : 0.02;
   let tidal = tropical
     ? 0.1 + input.flooded * 0.25 + input.grass * 0.15
@@ -414,9 +410,7 @@ function normalize(fractions: Record<string, number>): Record<string, number> {
       freshwater_marshes: 0.4,
     };
   }
-  for (const k of Object.keys(out)) {
-    out[k] = round4(out[k] / sum);
-  }
+  for (const k of Object.keys(out)) out[k] = round4(out[k] / sum);
   return out;
 }
 
@@ -431,61 +425,4 @@ function clamp01(n: number): number {
 
 function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
-}
-
-async function mockAnalyze(
-  geometry: IRegionGeometry,
-  areaHa: number,
-  reason: string
-): Promise<GeeAnalysisResult> {
-  let seed = 0;
-  try {
-    const coords =
-      geometry.type === 'Polygon'
-        ? (geometry.coordinates as number[][][])[0][0]
-        : (geometry.coordinates as number[][][][])[0][0][0];
-    seed = Math.abs(Math.sin(coords[0] * 12.9898 + coords[1] * 78.233) * 43758.5453);
-  } catch {
-    seed = areaHa;
-  }
-  const r = seed % 1;
-  const lat =
-    geometry.type === 'Polygon'
-      ? (geometry.coordinates as number[][][])[0]?.[0]?.[1] ?? 0
-      : 0;
-  const tropical = Math.abs(lat) < 25;
-
-  const subtypeFractions = normalize(
-    tropical
-      ? {
-          mangroves: 0.25 + r * 0.15,
-          tidal_salt_marshes: 0.15,
-          seagrasses: 0.1,
-          peatlands: 0.1,
-          freshwater_marshes: 0.4 - r * 0.15,
-        }
-      : {
-          mangroves: 0.05,
-          tidal_salt_marshes: 0.2 + r * 0.1,
-          seagrasses: 0.05,
-          peatlands: 0.25,
-          freshwater_marshes: 0.45 - r * 0.1,
-        }
-  );
-
-  return {
-    mode: 'mock',
-    wetlandFraction: 0.7 + r * 0.25,
-    subtypeFractions,
-    features: {
-      meanNdvi: 0.45 + r * 0.2,
-      meanEvi: 0.35 + r * 0.15,
-      inundationFrequency: 0.3 + r * 0.4,
-      yearRange: '2020-2025',
-    },
-    notes: [
-      `MOCK remote-sensing classification (${reason}).`,
-      'Not real satellite data. Configure GEE and leave GEE_ALLOW_MOCK unset/false.',
-    ],
-  };
 }

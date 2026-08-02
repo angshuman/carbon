@@ -33,8 +33,6 @@ export const env = {
   geeServiceAccountEmail: process.env.GEE_SERVICE_ACCOUNT_EMAIL ?? '',
   geePrivateKeyPath: process.env.GEE_PRIVATE_KEY_PATH ?? '',
   geeProject: process.env.GEE_PROJECT ?? '',
-  /** Only allow mock RS when explicitly enabled — default is live GEE required */
-  geeAllowMock: (process.env.GEE_ALLOW_MOCK ?? 'false').toLowerCase() === 'true',
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? '',
   seedDemoData: (process.env.SEED_DEMO_DATA ?? 'true').toLowerCase() === 'true',
   isDev: (process.env.NODE_ENV ?? 'development') !== 'production',

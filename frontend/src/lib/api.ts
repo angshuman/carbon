@@ -52,10 +52,12 @@ export interface Calculation {
   _id: string;
   regionId: Region | string;
   landType: string;
+  priorLandType?: string;
   status: string;
+  reviewStatus?: string;
   parameters: {
     projectionYears: number;
-    useGee: boolean;
+    useGee?: boolean;
     includeMethaneNote: boolean;
   };
   result?: {
@@ -77,6 +79,8 @@ export interface Calculation {
       rateLow: number;
       rateHigh: number;
       annualSequestrationTc: number;
+      annualSequestrationTcLow?: number;
+      annualSequestrationTcHigh?: number;
       annualSequestrationTco2e: number;
       notes?: string;
     }>;
@@ -84,7 +88,50 @@ export interface Calculation {
     caveats: string[];
     remoteSensingSummary?: Record<string, unknown>;
   };
+  originalResult?: Calculation['result'];
+  adjustments?: Array<{
+    id: string;
+    at: string;
+    byName?: string;
+    subtype: string;
+    label: string;
+    field: string;
+    from: number | string;
+    to: number | string;
+    justification?: string;
+  }>;
+  reviewNotes?: string;
+  approvedAt?: string;
   createdAt?: string;
+}
+
+export interface ReasoningLogEntry {
+  id: string;
+  ts: string;
+  phase: string;
+  level: string;
+  message: string;
+  data?: Record<string, unknown>;
+  durationMs?: number;
+}
+
+export interface ReasoningRun {
+  runId: string;
+  startedAt: string;
+  completedAt?: string;
+  status: string;
+  agent: string;
+  goal: string;
+  regionId?: string;
+  reportId?: string;
+  entries: ReasoningLogEntry[];
+  summary?: string;
+  metrics?: {
+    entryCount: number;
+    warningCount: number;
+    errorCount: number;
+    totalDurationMs: number;
+  };
 }
 
 export interface Report {
@@ -94,6 +141,10 @@ export interface Report {
   summary: string;
   bodyMarkdown: string;
   aiInsights?: string;
+  /** Structured client package (coords, imagery, charts, computation) */
+  package?: Record<string, unknown>;
+  /** Agent reasoning audit trail */
+  reasoningRuns?: ReasoningRun[];
   currentVersion: number;
   versions?: Array<{
     version: number;
@@ -274,13 +325,88 @@ export const api = {
   runCalculation: (data: {
     regionId: string;
     projectionYears?: number;
-    useGee?: boolean;
     includeMethaneNote?: boolean;
   }) =>
     request<{ calculation: Calculation }>('/calculations', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  getCalculationReview: (id: string) =>
+    request<{
+      calculation: Calculation;
+      review: {
+        status: string;
+        canEdit: boolean;
+        map: {
+          classifiedMapBase64?: string;
+          classifiedMapUrl?: string;
+          satelliteThumbBase64?: string;
+          landCoverLegend?: Array<{
+            key: string;
+            label: string;
+            color: string;
+            carbonClass: string;
+          }>;
+          fetchedAt?: string;
+        } | null;
+        originalResult?: Calculation['result'];
+        currentResult?: Calculation['result'];
+        adjustments: Array<{
+          id: string;
+          at: string;
+          byName?: string;
+          subtype: string;
+          label: string;
+          field: string;
+          from: number | string;
+          to: number | string;
+          justification?: string;
+          requiresJustification: boolean;
+        }>;
+        reviewNotes?: string;
+        policy: {
+          rateChangeRequiresJustification: boolean;
+          areaChangeRequiresJustificationPct: number;
+          reportRequiresApproval: boolean;
+          guidance: string;
+        };
+      };
+    }>(`/calculations/${id}/review`),
+
+  applyCalculationAdjustments: (
+    id: string,
+    data: {
+      edits: Array<{
+        subtype: string;
+        areaHa?: number;
+        rateTcPerHaYr?: number;
+        rateLow?: number;
+        rateHigh?: number;
+        justification?: string;
+      }>;
+      reviewNotes?: string;
+    }
+  ) =>
+    request<{ calculation: Calculation; applied: unknown[]; message: string }>(
+      `/calculations/${id}/adjustments`,
+      { method: 'PATCH', body: JSON.stringify(data) }
+    ),
+
+  resetCalculationAdjustments: (id: string) =>
+    request<{ calculation: Calculation }>(`/calculations/${id}/reset-adjustments`, {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  approveCalculation: (id: string, reviewNotes?: string) =>
+    request<{ calculation: Calculation; message: string }>(
+      `/calculations/${id}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reviewNotes }),
+      }
+    ),
 
   listReports: () => request<{ reports: Report[] }>('/reports'),
 
@@ -314,4 +440,31 @@ export const api = {
     if (!res.ok) throw new Error('PDF download failed');
     return res.blob();
   },
+
+  getReportReasoning: (id: string) =>
+    request<{
+      reportId: string;
+      regionId: string;
+      title: string;
+      runs: ReasoningRun[];
+    }>(`/reports/${id}/reasoning`),
+
+  getRegionAgentRuns: (regionId: string) =>
+    request<{
+      regionId: string;
+      name: string;
+      agentRuns: Array<{
+        runId: string;
+        reportId?: string;
+        agent: string;
+        goal: string;
+        status: string;
+        startedAt: string;
+        completedAt?: string;
+        summary?: string;
+        entryCount?: number;
+        warningCount?: number;
+        errorCount?: number;
+      }>;
+    }>(`/regions/${regionId}/agent-runs`),
 };

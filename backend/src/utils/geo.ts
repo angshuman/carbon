@@ -74,6 +74,42 @@ export function polygonCentroid(geometry: {
 }
 
 /** Build a small square AOI around a point (degrees) — for geocode/search pin → region */
+/** Outer ring vertices as {lng, lat}[] (closed ring may repeat first point) */
+export function geometryVertices(geometry: {
+  type: string;
+  coordinates: unknown;
+}): Array<{ lng: number; lat: number }> {
+  let ring: number[][] | undefined;
+  if (geometry.type === 'Polygon') {
+    ring = (geometry.coordinates as number[][][])[0];
+  } else if (geometry.type === 'MultiPolygon') {
+    ring = (geometry.coordinates as number[][][][])[0]?.[0];
+  }
+  if (!ring?.length) return [];
+  return ring
+    .filter((c) => c.length >= 2)
+    .map(([lng, lat]) => ({ lng, lat }));
+}
+
+export function geometryBbox(geometry: {
+  type: string;
+  coordinates: unknown;
+}): { west: number; south: number; east: number; north: number } | null {
+  const verts = geometryVertices(geometry);
+  if (!verts.length) return null;
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const v of verts) {
+    west = Math.min(west, v.lng);
+    east = Math.max(east, v.lng);
+    south = Math.min(south, v.lat);
+    north = Math.max(north, v.lat);
+  }
+  return { west, south, east, north };
+}
+
 export function squareAroundPoint(
   lng: number,
   lat: number,

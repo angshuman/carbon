@@ -1,9 +1,12 @@
 import type { LandTypeProvider } from './types';
 import { wetlandProvider } from './wetland';
+import { forestProvider } from './forest';
+import { grasslandProvider } from './grassland';
+import { croplandProvider } from './cropland';
 
 /**
  * Registry of land-type providers.
- * Add forests, grasslands, etc. here as they are implemented.
+ * Selection is driven by live land-cover classification, not user assumption.
  */
 const providers = new Map<string, LandTypeProvider>();
 
@@ -11,12 +14,10 @@ function register(provider: LandTypeProvider): void {
   providers.set(provider.meta.slug, provider);
 }
 
-// Built-in providers
 register(wetlandProvider);
-
-// Future:
-// register(forestProvider);
-// register(grasslandProvider);
+register(forestProvider);
+register(grasslandProvider);
+register(croplandProvider);
 
 export function getLandTypeProvider(slug: string): LandTypeProvider | undefined {
   return providers.get(slug);
@@ -35,3 +36,5 @@ export function requireLandTypeProvider(slug: string): LandTypeProvider {
   }
   return p;
 }
+
+export const SEQUESTERING_SLUGS = ['wetland', 'forest', 'grassland', 'cropland'] as const;

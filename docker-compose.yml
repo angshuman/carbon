@@ -1,37 +1,65 @@
+# Production-style stack: Mongo + API + Web
+# Usage:
+#   docker compose up --build
+# App:  http://localhost:3000
+# API:  http://localhost:8000/api/health
+#
+# Secrets (GEE key, OpenAI, etc.) come from backend/.env
+# Mount GEE JSON if GEE_PRIVATE_KEY_PATH=./secrets/gee-service-account.json
+
 services:
   mongo:
     image: mongo:7
-    ports:
-      - "27017:27017"
+    restart: unless-stopped
     volumes:
       - mongodata:/data/db
     environment:
       MONGO_INITDB_DATABASE: carbon
+    # Uncomment to access Mongo from the host:
+    # ports:
+    #   - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
       - "8000:8000"
     env_file:
       - ./backend/.env
     environment:
+      NODE_ENV: production
+      PORT: "8000"
+      # Override host Mongo URI so the API talks to the compose service
       MONGODB_URI: mongodb://mongo:27017/carbon
+      # Browser calls API on host-mapped port
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      # Path inside the container (see volume below)
+      GEE_PRIVATE_KEY_PATH: /app/secrets/gee-service-account.json
     volumes:
-      - ./backend:/app
-      - /app/node_modules
+      # Optional — only needed for live Google Earth Engine
+      - ./backend/secrets:/app/secrets:ro
     depends_on:
-      - mongo
-    command: npm run dev
+      mongo:
+        condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Browser → host port of backend
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    restart: unless-stopped
     ports:
       - "3000:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
     depends_on:
       - backend
 

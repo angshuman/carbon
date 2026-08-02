@@ -1,6 +1,12 @@
 import mongoose, { Document, Schema, Types } from 'mongoose';
 
 export type CalculationStatus = 'pending' | 'running' | 'completed' | 'failed';
+/** Analyst review gate before report generation */
+export type ReviewStatus =
+  | 'not_applicable'
+  | 'pending_review'
+  | 'adjusted'
+  | 'approved';
 
 /**
  * Per-class (or per-subtype) breakdown from the land-type provider.
@@ -48,7 +54,10 @@ export interface ICalculation extends Document {
   organizationId: Types.ObjectId;
   regionId: Types.ObjectId;
   createdBy: Types.ObjectId;
+  /** Detected or effective land type used for this run (RS-driven) */
   landType: string;
+  /** User/region label before detection, if different */
+  priorLandType?: string;
   status: CalculationStatus;
   errorMessage?: string;
   parameters: {
@@ -57,7 +66,38 @@ export interface ICalculation extends Document {
     includeMethaneNote: boolean;
     regionalOverrides?: Record<string, number>;
   };
+  /** Current effective result (may include analyst adjustments) */
   result?: ICalculationResult;
+  /** Immutable RS baseline at first completion */
+  originalResult?: ICalculationResult;
+  reviewStatus?: ReviewStatus;
+  /** Classified land-cover map for review UI (cached) */
+  reviewMap?: {
+    classifiedMapBase64?: string;
+    classifiedMapUrl?: string;
+    satelliteThumbBase64?: string;
+    landCoverLegend?: unknown[];
+    fetchedAt?: string;
+  };
+  adjustments?: Array<{
+    id: string;
+    at: string;
+    byUserId: string;
+    byName?: string;
+    subtype: string;
+    label: string;
+    field: string;
+    from: number | string;
+    to: number | string;
+    justification?: string;
+    requiresJustification: boolean;
+    justificationProvided: boolean;
+  }>;
+  reviewNotes?: string;
+  approvedAt?: Date;
+  approvedBy?: Types.ObjectId;
+  /** Agent reasoning for land-cover ID + pathway selection */
+  reasoningRuns?: unknown[];
   startedAt?: Date;
   completedAt?: Date;
   createdAt: Date;
@@ -117,7 +157,8 @@ const calculationSchema = new Schema<ICalculation>(
       index: true,
     },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    landType: { type: String, required: true, default: 'wetland' },
+    landType: { type: String, required: true, default: 'auto' },
+    priorLandType: { type: String },
     status: {
       type: String,
       enum: ['pending', 'running', 'completed', 'failed'],
@@ -131,6 +172,36 @@ const calculationSchema = new Schema<ICalculation>(
       regionalOverrides: Schema.Types.Mixed,
     },
     result: resultSchema,
+    originalResult: resultSchema,
+    reviewStatus: {
+      type: String,
+      enum: ['not_applicable', 'pending_review', 'adjusted', 'approved'],
+      default: 'not_applicable',
+    },
+    reviewMap: Schema.Types.Mixed,
+    adjustments: {
+      type: [
+        {
+          id: String,
+          at: String,
+          byUserId: String,
+          byName: String,
+          subtype: String,
+          label: String,
+          field: String,
+          from: Schema.Types.Mixed,
+          to: Schema.Types.Mixed,
+          justification: String,
+          requiresJustification: Boolean,
+          justificationProvided: Boolean,
+        },
+      ],
+      default: [],
+    },
+    reviewNotes: String,
+    approvedAt: Date,
+    approvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    reasoningRuns: { type: [Schema.Types.Mixed], default: [] },
     startedAt: Date,
     completedAt: Date,
   },
