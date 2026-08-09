@@ -124,6 +124,12 @@ export interface ReportPackage {
     uncertaintyRange: ChartSpec;
     cumulativeProjection: ChartSpec;
   };
+  /** Section A = main carbon fields; Section B = reforestation potential */
+  sections: {
+    sectionATitle: string;
+    sectionBTitle: string;
+    reforestationPotential?: Record<string, unknown>;
+  };
   caveats: string[];
   clientChecklist: string[];
 }
@@ -354,6 +360,15 @@ export async function buildReportPackage(input: {
     },
     computation,
     charts,
+    sections: {
+      sectionATitle:
+        result.sectionALabel ||
+        'Section A — Current land-cover carbon sequestration',
+      sectionBTitle:
+        result.sectionBLabel ||
+        'Section B — Reforestation potential on convertible covers',
+      reforestationPotential: result.reforestationPotential,
+    },
     caveats: result.caveats,
     clientChecklist: [
       'Confirm AOI boundary against land title / project GIS layers',
@@ -588,7 +603,9 @@ ${pkg.imagery.landTypePanels
 |---------|-----------|------------------|------------------|------------|
 ${areaTable}
 
-## 4. Carbon capture results
+## 4. Section A — Current land-cover carbon
+
+${pkg.sections.sectionATitle}
 
 | Metric | Value |
 |--------|-------|
@@ -604,6 +621,12 @@ ${areaTable}
 | Subtype | t C/yr | Range t C/yr | t CO₂e/yr |
 |---------|--------|--------------|-----------|
 ${carbonTable}
+
+## 4b. Section B — Reforestation / conversion potential
+
+${pkg.sections.sectionBTitle}
+
+${formatReforestationMarkdown(pkg.sections.reforestationPotential)}
 
 ## 5. Detailed computation
 
@@ -632,5 +655,64 @@ ${pkg.clientChecklist.map((c) => `- [ ] ${c}`).join('\n')}
 `;
 }
 
-// helper used above was wrong - remove bogus method call
-// Fix packageToMarkdown - I accidentally called pkg.centroidLine()
+function formatReforestationMarkdown(rp: Record<string, unknown> | undefined): string {
+  if (!rp) {
+    return '_No reforestation potential computed for this calculation._';
+  }
+  const plantableHa = Number(rp.plantableHa ?? 0);
+  const plantableFraction = Number(rp.plantableFraction ?? 0);
+  const nonPlantableHa = Number(rp.nonPlantableHa ?? 0);
+  const classes = (rp.convertibleClasses || []) as Array<{
+    label: string;
+    areaHa: number;
+    plantableHa: number;
+    convertibleShare: number;
+    notes: string;
+  }>;
+  const scenario = rp.conversionScenario as
+    | {
+        description: string;
+        speciesName: string;
+        plantedHa: number;
+        trees: number;
+        maxTrees: number;
+        coveragePct: number;
+        annualSequestrationTco2e: number;
+        annualLowTco2e: number;
+        annualHighTco2e: number;
+        cumulativeTco2e: number;
+        horizonYears: number;
+      }
+    | null
+    | undefined;
+  const classRows = classes
+    .map(
+      (c) =>
+        `| ${c.label} | ${c.areaHa.toFixed(2)} | ${(c.convertibleShare * 100).toFixed(0)}% | ${c.plantableHa.toFixed(2)} | ${c.notes} |`
+    )
+    .join('\n');
+
+  return `
+**Plantable area:** ${plantableHa.toFixed(2)} ha (${(plantableFraction * 100).toFixed(1)}% of AOI)  
+**Non-plantable:** ${nonPlantableHa.toFixed(2)} ha  
+
+### Convertible cover classes
+
+| Cover | Area (ha) | Convertible share | Plantable ha | Notes |
+|-------|-----------|-------------------|--------------|-------|
+${classRows || '| — | — | — | — | — |'}
+
+${
+  scenario
+    ? `### Default conversion scenario
+- ${scenario.description}
+- Species: **${scenario.speciesName}**
+- Trees: **${scenario.trees.toLocaleString()}** (max capacity ${scenario.maxTrees.toLocaleString()})
+- Additional annual sequestration: **${scenario.annualSequestrationTco2e.toFixed(2)} t CO₂e/yr** (range ${scenario.annualLowTco2e.toFixed(2)}–${scenario.annualHighTco2e.toFixed(2)})
+- ${scenario.horizonYears}-yr cumulative (linear): **${scenario.cumulativeTco2e.toFixed(0)} t CO₂e**
+
+*Section B is additive potential only if land use is changed; it is not included in Section A totals.*`
+    : '_No default conversion scenario (insufficient plantable area)._'
+}
+`;
+}

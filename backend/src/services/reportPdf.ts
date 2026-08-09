@@ -171,9 +171,21 @@ export function buildReportPdf(
   ensureSpace(doc, 360);
   drawPieChart(doc, pkg.charts.areaPie, margin, doc.y, Math.min(contentW, 280));
 
-  // —— Carbon ——
+  // —— Carbon Section A ——
   doc.addPage();
-  sectionTitle(doc, '5. Carbon capture results');
+  sectionTitle(
+    doc,
+    '5. Section A — Current land-cover carbon'
+  );
+  doc
+    .fontSize(9)
+    .fillColor('#64748b')
+    .text(
+      pkg.sections?.sectionATitle ||
+        'Status-quo sequestration from identified land covers (not reforestation).',
+      { width: contentW }
+    );
+  doc.moveDown(0.4);
   keyValueTable(doc, [
     [
       'Annual t C/yr',
@@ -197,6 +209,20 @@ export function buildReportPdf(
   doc.moveDown(0.5);
   ensureSpace(doc, 180);
   drawLineChart(doc, pkg.charts.cumulativeProjection, margin, doc.y, contentW, 140);
+
+  // —— Section B reforestation ——
+  doc.addPage();
+  sectionTitle(doc, '5b. Section B — Reforestation potential');
+  doc
+    .fontSize(9)
+    .fillColor('#64748b')
+    .text(
+      pkg.sections?.sectionBTitle ||
+        'Additional carbon if convertible covers are planted to forest. Separate from Section A.',
+      { width: contentW }
+    );
+  doc.moveDown(0.5);
+  drawReforestationSection(doc, pkg.sections?.reforestationPotential, margin, contentW);
 
   // —— Computation ——
   doc.addPage();
@@ -276,6 +302,93 @@ function sectionTitle(doc: PDFKit.PDFDocument, t: string) {
   ensureSpace(doc, 28);
   doc.fontSize(14).fillColor('#064e3b').text(t, { width: doc.page.width - 96 });
   doc.moveDown(0.5);
+}
+
+function drawReforestationSection(
+  doc: PDFKit.PDFDocument,
+  rp: Record<string, unknown> | undefined,
+  margin: number,
+  contentW: number
+): void {
+  if (!rp) {
+    doc.fontSize(9).fillColor('#64748b').text('No reforestation potential on this calculation.');
+    return;
+  }
+  keyValueTable(doc, [
+    ['Plantable area (ha)', String(Number(rp.plantableHa ?? 0).toFixed(2))],
+    [
+      'Plantable fraction',
+      `${(Number(rp.plantableFraction ?? 0) * 100).toFixed(1)}%`,
+    ],
+    ['Non-plantable (ha)', String(Number(rp.nonPlantableHa ?? 0).toFixed(2))],
+  ]);
+  doc.moveDown(0.4);
+  const classes = (rp.convertibleClasses || []) as Array<{
+    label: string;
+    areaHa: number;
+    plantableHa: number;
+    convertibleShare: number;
+  }>;
+  doc.fontSize(10).fillColor('#0f172a').text('Convertible covers', { underline: true });
+  doc.moveDown(0.3);
+  doc.fontSize(8).fillColor('#64748b');
+  const y0 = doc.y;
+  doc.text('Cover', margin, y0);
+  doc.text('Area ha', margin + 140, y0);
+  doc.text('Conv %', margin + 200, y0);
+  doc.text('Plantable ha', margin + 260, y0);
+  doc.y = y0 + 12;
+  doc.fillColor('#0f172a');
+  for (const c of classes) {
+    ensureSpace(doc, 14);
+    const y = doc.y;
+    doc.text(c.label, margin, y, { width: 130 });
+    doc.text(c.areaHa.toFixed(2), margin + 140, y);
+    doc.text(`${(c.convertibleShare * 100).toFixed(0)}%`, margin + 200, y);
+    doc.text(c.plantableHa.toFixed(2), margin + 260, y);
+    doc.y = y + 12;
+  }
+  const scenario = rp.conversionScenario as
+    | {
+        description: string;
+        speciesName: string;
+        trees: number;
+        maxTrees: number;
+        plantedHa: number;
+        annualSequestrationTco2e: number;
+        annualLowTco2e: number;
+        annualHighTco2e: number;
+        cumulativeTco2e: number;
+        horizonYears: number;
+      }
+    | null
+    | undefined;
+  doc.moveDown(0.5);
+  if (scenario) {
+    ensureSpace(doc, 80);
+    doc.fontSize(10).fillColor('#0f172a').text('Default conversion scenario', {
+      underline: true,
+    });
+    doc.moveDown(0.3);
+    doc.fontSize(9).fillColor('#334155');
+    doc.text(scenario.description, { width: contentW });
+    doc.text(
+      `Species: ${scenario.speciesName} · Trees: ${scenario.trees.toLocaleString()} (max ${scenario.maxTrees.toLocaleString()}) · Planted ${scenario.plantedHa.toFixed(2)} ha`
+    );
+    doc.text(
+      `Additional annual: ${scenario.annualSequestrationTco2e.toFixed(2)} t CO₂e/yr (${scenario.annualLowTco2e.toFixed(1)}–${scenario.annualHighTco2e.toFixed(1)})`
+    );
+    doc.text(
+      `${scenario.horizonYears}-yr cumulative (linear): ${scenario.cumulativeTco2e.toFixed(0)} t CO₂e`
+    );
+    doc
+      .fontSize(8)
+      .fillColor('#64748b')
+      .text(
+        'Section B is not added into Section A totals — it is optional conversion upside only.',
+        { width: contentW }
+      );
+  }
 }
 
 function ensureSpace(doc: PDFKit.PDFDocument, h: number) {

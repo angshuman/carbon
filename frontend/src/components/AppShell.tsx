@@ -5,18 +5,25 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useEffect } from 'react';
 
-const nav = [
+const groundNav = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/regions', label: 'Regions' },
   { href: '/calculations', label: 'Calculations' },
   { href: '/reports', label: 'Reports' },
-  { href: '/org', label: 'Organization' },
+];
+
+const reforestNav = [
+  { href: '/reforestation', label: 'Projects' },
+  { href: '/reforestation/new', label: 'New project' },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, organization, loading, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+
+  const isReforest = pathname.startsWith('/reforestation');
+  const nav = isReforest ? reforestNav : groundNav;
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login');
@@ -37,19 +44,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="border-b border-slate-200 bg-white sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="font-semibold text-brand-700 tracking-tight">
+            <Link href="/hub" className="font-semibold text-brand-700 tracking-tight">
               Carbon Capture
+            </Link>
+            <Link
+              href="/hub"
+              className={`hidden sm:inline text-xs px-2 py-1 rounded-md ${
+                pathname.startsWith('/hub')
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Products
             </Link>
             <nav className="hidden md:flex items-center gap-1">
               {nav.map((item) => {
-                const active = pathname.startsWith(item.href);
+                const active =
+                  item.href === '/reforestation'
+                    ? pathname === '/reforestation' ||
+                      (pathname.startsWith('/reforestation/') &&
+                        !pathname.startsWith('/reforestation/new'))
+                    : pathname.startsWith(item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
                       active
-                        ? 'bg-brand-50 text-brand-800'
+                        ? isReforest
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'bg-brand-50 text-brand-800'
                         : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
@@ -57,6 +81,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+              <Link
+                href="/org"
+                className={`px-3 py-1.5 rounded-md text-sm font-medium ${
+                  pathname.startsWith('/org')
+                    ? 'bg-brand-50 text-brand-800'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Organization
+              </Link>
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm">

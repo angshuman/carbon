@@ -19,7 +19,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       await login(email, password);
-      router.push('/dashboard');
+      router.push('/hub');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {

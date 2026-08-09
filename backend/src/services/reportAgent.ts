@@ -8,7 +8,7 @@ import {
   packageToMarkdown,
   type ReportPackage,
 } from './reportPackage';
-import { AgentTrace, type ReasoningRun } from './agentTrace';
+import { AgentTrace, type ReasoningRun, type TraceListener } from './agentTrace';
 
 export interface ReportAgentResult {
   title: string;
@@ -42,8 +42,9 @@ export async function runReportAgent(input: {
   region: IRegion;
   calculation: ICalculation;
   reportId?: string;
+  onEntry?: TraceListener;
 }): Promise<ReportAgentResult> {
-  const { org, region, calculation, reportId } = input;
+  const { org, region, calculation, reportId, onEntry } = input;
   const trace = new AgentTrace({
     agent: 'carbon-report-agent',
     goal: `Produce a client-grade screening report for site "${region.name}" with full audit trail`,
@@ -51,6 +52,7 @@ export async function runReportAgent(input: {
     regionId: region._id.toString(),
     calculationId: calculation._id.toString(),
     reportId,
+    onEntry,
   });
 
   try {

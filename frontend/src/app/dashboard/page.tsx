@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/lib/auth';
 import { api, Calculation, Region, Report } from '@/lib/api';
+// Link already imported
 
 export default function DashboardPage() {
   const { organization } = useAuth();
@@ -34,7 +35,12 @@ export default function DashboardPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+        <Link href="/hub" className="text-sm text-brand-700">
+          ← Products
+        </Link>
+        <h1 className="text-2xl font-bold text-slate-900 mt-1">
+          Ground analysis dashboard
+        </h1>
         <p className="text-slate-500 text-sm mt-1">
           {organization?.name} · license{' '}
           <span className="capitalize">{organization?.licenseStatus}</span> /{' '}

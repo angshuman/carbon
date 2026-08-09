@@ -10,7 +10,7 @@ body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
 
-/* Leaflet overrides */
+/* Leaflet */
 .leaflet-container {
   width: 100%;
   height: 100%;
@@ -18,6 +18,131 @@ body {
   font-family: inherit;
 }
 
+/*
+ * Leaflet.draw toolbar icons
+ * Package CSS points at relative images/spritesheet.png which Next.js cannot
+ * resolve → white empty buttons. Serve sprites from /public and force full rules.
+ */
+.leaflet-draw-toolbar a,
+.leaflet-draw-toolbar a:hover,
+.leaflet-touch .leaflet-draw-toolbar a {
+  background-image: url('/leaflet-draw/spritesheet.png') !important;
+  background-repeat: no-repeat !important;
+  /* Match leaflet.draw defaults so background-position offsets stay correct */
+  background-size: 300px 30px !important;
+  background-clip: padding-box !important;
+  color: transparent !important;
+  text-indent: -9999px;
+  overflow: hidden;
+}
+
+.leaflet-retina .leaflet-draw-toolbar a,
+.leaflet-retina .leaflet-draw-toolbar a:hover {
+  background-image: url('/leaflet-draw/spritesheet-2x.png') !important;
+  background-size: 300px 30px !important;
+}
+
+/* Explicit sprite offsets (leaflet.draw defaults — re-assert in case CSS order flips) */
+.leaflet-draw-toolbar .leaflet-draw-draw-polyline {
+  background-position: -2px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-draw-polygon {
+  background-position: -31px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-draw-rectangle {
+  background-position: -62px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-draw-circle {
+  background-position: -92px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-draw-marker {
+  background-position: -122px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-draw-circlemarker {
+  background-position: -273px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-edit-edit {
+  background-position: -152px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-edit-remove {
+  background-position: -182px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-edit-edit.leaflet-disabled {
+  background-position: -212px -2px !important;
+}
+.leaflet-draw-toolbar .leaflet-draw-edit-remove.leaflet-disabled {
+  background-position: -242px -2px !important;
+}
+
+/* Touch offsets used by leaflet.draw on many desktop browsers too */
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-polyline {
+  background-position: 0 -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-polygon {
+  background-position: -29px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-rectangle {
+  background-position: -60px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-circle {
+  background-position: -90px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-marker {
+  background-position: -120px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-draw-circlemarker {
+  background-position: -271px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-edit-edit {
+  background-position: -150px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-edit-remove {
+  background-position: -180px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-edit-edit.leaflet-disabled {
+  background-position: -210px -1px !important;
+}
+.leaflet-touch .leaflet-draw-toolbar .leaflet-draw-edit-remove.leaflet-disabled {
+  background-position: -240px -2px !important;
+}
+
+/* Ensure toolbar buttons have solid face so they don't look broken */
 .leaflet-draw-toolbar a {
-  background-image: none !important;
+  background-color: #fff !important;
+  border: 1px solid #ccc !important;
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 30px !important;
+  display: block !important;
+  position: relative;
+}
+
+.leaflet-draw-toolbar a:hover {
+  background-color: #f4f4f4 !important;
+}
+
+/* Hover tooltip with tool name (title attr) for accessibility */
+.leaflet-draw-toolbar a[title]:hover::after {
+  content: attr(title);
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f172a;
+  text-indent: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 3px 8px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  z-index: 1000;
+}
+
+/* Legend under map */
+.map-draw-legend {
+  @apply absolute left-2 bottom-2 z-[1000] bg-white/95 border border-slate-200 rounded-lg shadow-sm px-3 py-2 text-xs text-slate-700 space-y-1;
 }

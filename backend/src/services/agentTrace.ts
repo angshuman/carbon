@@ -47,10 +47,13 @@ export interface ReasoningRun {
   };
 }
 
+export type TraceListener = (entry: ReasoningLogEntry, run: ReasoningRun) => void;
+
 export class AgentTrace {
   readonly run: ReasoningRun;
   private phaseStartedAt = new Map<string, number>();
   private currentPhase = 'init';
+  private listeners: TraceListener[] = [];
 
   constructor(opts: {
     agent: string;
@@ -59,6 +62,7 @@ export class AgentTrace {
     regionId?: string;
     calculationId?: string;
     reportId?: string;
+    onEntry?: TraceListener;
   }) {
     this.run = {
       runId: randomUUID(),
@@ -72,6 +76,12 @@ export class AgentTrace {
       reportId: opts.reportId,
       entries: [],
     };
+    if (opts.onEntry) this.listeners.push(opts.onEntry);
+  }
+
+  /** Subscribe to live log entries (SSE / UI streaming). */
+  onEntry(listener: TraceListener): void {
+    this.listeners.push(listener);
   }
 
   phase(name: string): void {
@@ -176,6 +186,13 @@ export class AgentTrace {
       durationMs: started != null ? Date.now() - started : undefined,
     };
     this.run.entries.push(entry);
+    for (const listener of this.listeners) {
+      try {
+        listener(entry, this.run);
+      } catch {
+        /* ignore listener errors */
+      }
+    }
     // Console mirror for container logs
     const prefix = `[${this.run.agent}/${phase}/${level}]`;
     if (level === 'error') console.error(prefix, message, data ?? '');

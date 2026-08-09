@@ -4,8 +4,9 @@ import { polygonAreaHa } from '../utils/geo';
 import { analyzeAoiLandCover, type AoiLandCoverAnalysis } from './gee';
 import { getLandTypeProvider, requireLandTypeProvider } from './landTypes/registry';
 import { estimateMosaic } from './landTypes/mosaicEstimate';
-import { AgentTrace, type ReasoningRun } from './agentTrace';
+import { AgentTrace, type ReasoningRun, type TraceListener } from './agentTrace';
 import { C_TO_CO2E } from '../models/Calculation';
+import { computeReforestationPotential } from './plantable';
 
 export interface CalculationAgentResult {
   result: ICalculationResult;
@@ -27,8 +28,9 @@ export async function runCalculationAgent(input: {
   includeMethaneNote: boolean;
   regionalOverrides?: Record<string, number>;
   calculationId?: string;
+  onEntry?: TraceListener;
 }): Promise<CalculationAgentResult> {
-  const { region, organizationId, projectionYears, includeMethaneNote, regionalOverrides } =
+  const { region, organizationId, projectionYears, includeMethaneNote, regionalOverrides, onEntry } =
     input;
 
   const trace = new AgentTrace({
@@ -37,6 +39,7 @@ export async function runCalculationAgent(input: {
     organizationId,
     regionId: region._id.toString(),
     calculationId: input.calculationId,
+    onEntry,
   });
 
   try {
@@ -282,6 +285,38 @@ export async function runCalculationAgent(input: {
         trace.thought(
           `Implied mean intensity ≈ ${intensity.toFixed(3)} t C/ha/yr over full AOI (${(intensity * C_TO_CO2E).toFixed(3)} t CO₂e/ha/yr).`
         );
+
+        // Section A = current land carbon; Section B = conversion / plantable potential
+        est.sectionALabel =
+          'Section A — Current land-cover carbon sequestration (as identified)';
+        est.sectionBLabel =
+          'Section B — Reforestation potential (convertible land covers → forest)';
+
+        const reforestationPotential = computeReforestationPotential({
+          areaHa,
+          decision,
+          lat: analysis.features.centroidLat,
+          horizonYears: projectionYears,
+          coveragePct: 80,
+        });
+        est.reforestationPotential = reforestationPotential as unknown as Record<
+          string,
+          unknown
+        >;
+        est.caveats = [
+          ...est.caveats,
+          'Section A and Section B are separate: A = status quo cover; B = additional carbon if plantable land is converted to forest.',
+        ];
+        trace.observe('Section B reforestation potential', {
+          plantableHa: reforestationPotential.plantableHa,
+          plantableFraction: reforestationPotential.plantableFraction,
+          maxTrees: reforestationPotential.conversionScenario?.maxTrees,
+          scenarioTco2e:
+            reforestationPotential.conversionScenario?.annualSequestrationTco2e,
+        });
+        for (const c of reforestationPotential.constraints) {
+          trace.thought(`[plantable] ${c}`);
+        }
 
         return est;
       }

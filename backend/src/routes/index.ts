@@ -5,6 +5,7 @@ import regionRoutes from './regions';
 import calculationRoutes from './calculations';
 import reportRoutes from './reports';
 import landTypeRoutes from './landTypes';
+import reforestationRoutes from './reforestation';
 import { isGeeConfigured } from '../services/gee';
 import { isOpenAiConfigured } from '../services/openai';
 
@@ -18,6 +19,7 @@ router.get('/health', (_req, res) => {
       gee: geeConfigured ? 'live' : 'not_configured',
       openai: isOpenAiConfigured() ? 'configured' : 'template',
     },
+    products: ['ground_analysis', 'reforestation'],
   });
 });
 
@@ -27,5 +29,6 @@ router.use('/regions', regionRoutes);
 router.use('/calculations', calculationRoutes);
 router.use('/reports', reportRoutes);
 router.use('/land-types', landTypeRoutes);
+router.use('/reforestation', reforestationRoutes);
 
 export default router;

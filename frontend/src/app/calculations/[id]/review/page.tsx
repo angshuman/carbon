@@ -372,12 +372,28 @@ export default function CalculationReviewPage() {
         </section>
       </div>
 
+      {/* Section B — reforestation potential (read-only from RS analysis) */}
+      {calc.result?.reforestationPotential && (
+        <section className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 mb-6 space-y-3">
+          <h2 className="font-semibold text-emerald-950">
+            Section B — Reforestation potential
+          </h2>
+          <p className="text-xs text-emerald-900/80">
+            {calc.result.sectionBLabel ||
+              'Additional carbon if convertible land covers are planted to forest. Not included in Section A totals.'}
+          </p>
+          <ReforestationPotentialView data={calc.result.reforestationPotential} />
+        </section>
+      )}
+
       <section className="rounded-xl border border-slate-200 bg-white p-4 mb-6 overflow-x-auto">
-        <h2 className="font-semibold mb-1">Calculation form</h2>
+        <h2 className="font-semibold mb-1">
+          Section A — Current land carbon (editable)
+        </h2>
         <p className="text-xs text-slate-500 mb-3">
-          Edit area (ha) or sequestration rates (t C/ha/yr).{' '}
-          <strong>Rate changes always require justification.</strong> Area changes
-          ≥10% require justification. Apply to recompute server-side totals.
+          Status-quo sequestration by identified cover. Edit area (ha) or rates (t
+          C/ha/yr). <strong>Rate changes always require justification.</strong> Area
+          changes ≥10% require justification.
         </p>
         <table className="w-full text-sm min-w-[900px]">
           <thead className="bg-slate-50 text-left text-slate-500">
@@ -515,6 +531,104 @@ function Stat({
         {value}
       </div>
       {sub && <div className="text-xs text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
+function ReforestationPotentialView({ data }: { data: Record<string, unknown> }) {
+  const plantableHa = Number(data.plantableHa ?? 0);
+  const plantableFraction = Number(data.plantableFraction ?? 0);
+  const classes = (data.convertibleClasses || []) as Array<{
+    label: string;
+    areaHa: number;
+    plantableHa: number;
+    convertibleShare: number;
+    notes: string;
+  }>;
+  const scenario = data.conversionScenario as
+    | {
+        description: string;
+        speciesName: string;
+        trees: number;
+        maxTrees: number;
+        plantedHa: number;
+        coveragePct: number;
+        annualSequestrationTco2e: number;
+        annualLowTco2e: number;
+        annualHighTco2e: number;
+        cumulativeTco2e: number;
+        horizonYears: number;
+      }
+    | null
+    | undefined;
+  const constraints = (data.constraints || []) as string[];
+
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="grid sm:grid-cols-3 gap-2">
+        <Stat label="Plantable ha" value={plantableHa.toFixed(2)} />
+        <Stat
+          label="Plantable %"
+          value={`${(plantableFraction * 100).toFixed(1)}%`}
+        />
+        <Stat
+          label="Max trees (default spp.)"
+          value={scenario ? scenario.maxTrees.toLocaleString() : '—'}
+        />
+      </div>
+      {constraints.length > 0 && (
+        <ul className="list-disc pl-5 text-xs text-amber-900">
+          {constraints.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead className="bg-white/80 text-left text-slate-500">
+            <tr>
+              <th className="p-1.5">Cover</th>
+              <th className="p-1.5">Area ha</th>
+              <th className="p-1.5">Convertible</th>
+              <th className="p-1.5">Plantable ha</th>
+            </tr>
+          </thead>
+          <tbody>
+            {classes.map((c) => (
+              <tr key={c.label} className="border-t border-emerald-100/80">
+                <td className="p-1.5">{c.label}</td>
+                <td className="p-1.5">{c.areaHa.toFixed(2)}</td>
+                <td className="p-1.5">{(c.convertibleShare * 100).toFixed(0)}%</td>
+                <td className="p-1.5 font-medium">{c.plantableHa.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {scenario && (
+        <div className="rounded-lg border border-emerald-200 bg-white p-3">
+          <div className="font-medium text-emerald-950">Default conversion scenario</div>
+          <p className="text-xs text-slate-600 mt-1">{scenario.description}</p>
+          <p className="text-sm mt-2">
+            <strong>{scenario.speciesName}</strong> · {scenario.trees.toLocaleString()}{' '}
+            trees (max {scenario.maxTrees.toLocaleString()}) · {scenario.plantedHa.toFixed(2)}{' '}
+            ha planted
+          </p>
+          <p className="text-sm mt-1">
+            Additional{' '}
+            <strong>{scenario.annualSequestrationTco2e.toFixed(1)} t CO₂e/yr</strong>{' '}
+            ({scenario.annualLowTco2e.toFixed(1)}–{scenario.annualHighTco2e.toFixed(1)}) ·{' '}
+            {scenario.horizonYears}-yr cum. ~{scenario.cumulativeTco2e.toFixed(0)} t CO₂e
+          </p>
+          <p className="text-[11px] text-slate-500 mt-2">
+            For a full planting project (species mix, workplan, overrides), use the{' '}
+            <a href="/reforestation" className="text-emerald-700 font-medium">
+              Reforestation product
+            </a>
+            .
+          </p>
+        </div>
+      )}
     </div>
   );
 }

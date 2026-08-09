@@ -14,6 +14,7 @@ import {
 } from '../services/recomputeResult';
 import { fetchAoiImagery } from '../services/reportImagery';
 import { polygonCentroid, geometryBbox } from '../utils/geo';
+import { initSse, sseLogListener, sseSend, sseEnd } from '../utils/sse';
 
 const router = Router();
 router.use(authenticate);
@@ -59,6 +60,7 @@ router.get('/:id/reasoning', async (req, res) => {
 /**
  * Run RS land-cover identification + carbon estimate.
  * Does not assume wetland — detects cover via live GEE then routes pathways.
+ * Optional SSE: set header Accept: text/event-stream or body.stream=true
  */
 router.post(
   '/',
@@ -71,10 +73,14 @@ router.post(
         projectionYears: z.number().int().min(1).max(200).default(20),
         includeMethaneNote: z.boolean().default(true),
         regionalOverrides: z.record(z.number()).optional(),
-        /** Persist detected land type onto the region (default true) */
         updateRegionLandType: z.boolean().default(true),
+        stream: z.boolean().default(false),
       })
       .parse(req.body);
+
+    const wantStream =
+      body.stream ||
+      String(req.headers.accept || '').includes('text/event-stream');
 
     const region = await Region.findOne({
       _id: body.regionId,
@@ -99,6 +105,16 @@ router.post(
       reasoningRuns: [],
     });
 
+    if (wantStream) {
+      initSse(res);
+      sseSend(res, 'status', {
+        message: 'Starting land-cover analysis…',
+        calculationId: calc._id.toString(),
+      });
+    }
+
+    const onEntry = wantStream ? sseLogListener(res) : undefined;
+
     try {
       const agentResult = await runCalculationAgent({
         region,
@@ -107,6 +123,7 @@ router.post(
         includeMethaneNote: body.includeMethaneNote,
         regionalOverrides: body.regionalOverrides,
         calculationId: calc._id.toString(),
+        onEntry,
       });
 
       calc.landType = agentResult.detectedLandType;
@@ -120,7 +137,6 @@ router.post(
       calc.completedAt = new Date();
       await calc.save();
 
-      // Update project land type to detected classification
       if (body.updateRegionLandType) {
         region.landType = agentResult.detectedLandType;
         region.metadata = {
@@ -134,7 +150,6 @@ router.post(
             fractions: agentResult.analysis.decision.landClassFractions,
           },
         };
-        // Append lightweight agent index on region
         const run = agentResult.reasoningRun;
         const summary = {
           runId: run.runId,
@@ -153,6 +168,17 @@ router.post(
         region.agentRuns = [...prev, summary].slice(-50);
         await region.save();
       }
+
+      const populated = await Calculation.findById(calc._id).populate(
+        'regionId',
+        'name landType areaHa'
+      );
+
+      if (wantStream) {
+        sseEnd(res, 'complete', { calculation: populated });
+      } else {
+        res.status(201).json({ calculation: populated });
+      }
     } catch (err) {
       const reasoningRun = (err as Error & { reasoningRun?: ReasoningRun })
         .reasoningRun;
@@ -163,14 +189,16 @@ router.post(
         calc.reasoningRuns = [reasoningRun];
       }
       await calc.save();
-      throw new AppError(calc.errorMessage, 500, 'CALCULATION_FAILED');
+      if (wantStream) {
+        sseEnd(res, 'error', {
+          error: calc.errorMessage,
+          calculationId: calc._id.toString(),
+          reasoningRun,
+        });
+      } else {
+        throw new AppError(calc.errorMessage, 500, 'CALCULATION_FAILED');
+      }
     }
-
-    const populated = await Calculation.findById(calc._id).populate(
-      'regionId',
-      'name landType areaHa'
-    );
-    res.status(201).json({ calculation: populated });
   }
 );
 
@@ -323,6 +351,10 @@ router.patch(
       remoteSensingSummary: calc.originalResult.remoteSensingSummary,
       uncertaintyFraction: calc.originalResult.uncertaintyFraction,
       adjusted: true,
+      // Section B (plantable / reforestation potential) stays on original RS analysis
+      reforestationPotential: calc.originalResult.reforestationPotential,
+      sectionALabel: calc.originalResult.sectionALabel,
+      sectionBLabel: calc.originalResult.sectionBLabel,
     });
 
     calc.result = recomputed;

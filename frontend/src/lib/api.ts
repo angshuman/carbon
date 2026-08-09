@@ -87,6 +87,9 @@ export interface Calculation {
     method: string;
     caveats: string[];
     remoteSensingSummary?: Record<string, unknown>;
+    reforestationPotential?: Record<string, unknown>;
+    sectionALabel?: string;
+    sectionBLabel?: string;
   };
   originalResult?: Calculation['result'];
   adjustments?: Array<{
@@ -467,4 +470,95 @@ export const api = {
         errorCount?: number;
       }>;
     }>(`/regions/${regionId}/agent-runs`),
+
+  listReforestationSpecies: () =>
+    request<{ species: TreeSpecies[] }>('/reforestation/species'),
+
+  listReforestationProjects: () =>
+    request<{ projects: ReforestationProject[] }>('/reforestation'),
+
+  getReforestationProject: (id: string) =>
+    request<{ project: ReforestationProject }>(`/reforestation/${id}`),
+
+  createReforestationProject: (data: {
+    name: string;
+    description?: string;
+    regionId?: string;
+    geometry?: { type: string; coordinates: unknown };
+    intent?: Record<string, unknown>;
+  }) =>
+    request<{ project: ReforestationProject }>('/reforestation', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  runReforestationRequirements: (
+    id: string,
+    body: { intent?: Record<string, unknown> }
+  ) =>
+    request<{ project: ReforestationProject }>(`/reforestation/${id}/requirements`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  runReforestationPlan: (
+    id: string,
+    body?: { coveragePctOverride?: number; treeCountOverride?: number }
+  ) =>
+    request<{ project: ReforestationProject }>(`/reforestation/${id}/plan`, {
+      method: 'POST',
+      body: JSON.stringify(body || {}),
+    }),
+
+  approveReforestation: (id: string) =>
+    request<{ project: ReforestationProject }>(`/reforestation/${id}/approve`, {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  downloadReforestationReportPdf: async (id: string) => {
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+    const res = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/reforestation/${id}/report/pdf`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
+    if (!res.ok) throw new Error('PDF download failed');
+    return res.blob();
+  },
 };
+
+export interface TreeSpecies {
+  slug: string;
+  name: string;
+  spacingM: number;
+  maxTreesPerHa: number;
+  recommendedTreesPerHa: number;
+  rateTcPerHaYr: number;
+  rateLow: number;
+  rateHigh: number;
+  climateZones: string[];
+  notes: string;
+}
+
+export interface ReforestationProject {
+  _id: string;
+  name: string;
+  description?: string;
+  status: string;
+  areaHa?: number;
+  intent?: Record<string, unknown>;
+  requirements?: Record<string, unknown>;
+  actionPlan?: Record<string, unknown>;
+  report?: {
+    title: string;
+    summary: string;
+    bodyMarkdown: string;
+    package?: Record<string, unknown>;
+    generatedAt?: string;
+  };
+  reasoningRuns?: ReasoningRun[];
+  errorMessage?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}

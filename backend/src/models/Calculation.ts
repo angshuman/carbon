@@ -47,6 +47,14 @@ export interface ICalculationResult {
   caveats: string[];
   /** Optional GEE / RS feature summary */
   remoteSensingSummary?: Record<string, unknown>;
+  /**
+   * Section B — reforestation / conversion potential on plantable covers.
+   * Separate from current land-cover carbon (the main fields above = Section A).
+   */
+  reforestationPotential?: Record<string, unknown>;
+  /** Explicit labels for dual reporting */
+  sectionALabel?: string;
+  sectionBLabel?: string;
 }
 
 export interface ICalculation extends Document {
@@ -138,6 +146,9 @@ const resultSchema = new Schema(
     method: String,
     caveats: [String],
     remoteSensingSummary: Schema.Types.Mixed,
+    reforestationPotential: Schema.Types.Mixed,
+    sectionALabel: String,
+    sectionBLabel: String,
   },
   { _id: false }
 );

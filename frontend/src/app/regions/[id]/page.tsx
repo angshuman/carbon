@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
-import { api, Calculation, Region } from '@/lib/api';
+import { api, Calculation, Region, ReasoningLogEntry } from '@/lib/api';
 import type { DrawnGeometry } from '@/components/MapDraw';
+import { LiveAgentLog } from '@/components/LiveAgentLog';
+import { postSse } from '@/lib/sse';
 
 const MapDraw = dynamic(() => import('@/components/MapDraw'), { ssr: false });
 
@@ -20,6 +22,8 @@ export default function RegionDetailPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [liveLogs, setLiveLogs] = useState<ReasoningLogEntry[]>([]);
+  const [liveStatus, setLiveStatus] = useState('');
   const [agentRuns, setAgentRuns] = useState<
     Array<{
       runId: string;
@@ -49,19 +53,40 @@ export default function RegionDetailPage() {
     setBusy(true);
     setError('');
     setMessage('');
+    setLiveLogs([]);
+    setLiveStatus('Starting…');
     try {
-      const { calculation } = await api.runCalculation({
-        regionId: id,
-        projectionYears: years,
-        includeMethaneNote: true,
-      });
-      setCalcs((c) => [calculation, ...c]);
-      // Always land on review gate before report
-      router.push(`/calculations/${calculation._id}/review`);
-      return;
+      let calculationId = '';
+      await postSse(
+        '/calculations',
+        {
+          regionId: id,
+          projectionYears: years,
+          includeMethaneNote: true,
+          stream: true,
+        },
+        {
+          onStatus: (d) => {
+            setLiveStatus(d.message || 'Working…');
+            if (d.calculationId) calculationId = String(d.calculationId);
+          },
+          onLog: (entry) => {
+            setLiveLogs((prev) => [...prev, entry]);
+            setLiveStatus(`${entry.phase}: ${entry.level}`);
+          },
+          onComplete: (data) => {
+            const calc = data.calculation as Calculation | undefined;
+            if (calc?._id) {
+              router.push(`/calculations/${calc._id}/review`);
+            } else if (calculationId) {
+              router.push(`/calculations/${calculationId}/review`);
+            }
+          },
+          onError: (d) => setError(d.error || 'Calculation failed'),
+        }
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Calculation failed');
-    } finally {
       setBusy(false);
     }
   }
@@ -136,10 +161,20 @@ export default function RegionDetailPage() {
               disabled={busy}
               className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-60"
             >
-              {busy ? 'Identifying & calculating…' : 'Identify cover & estimate carbon'}
+              {busy ? 'Analyzing…' : 'Identify cover & estimate carbon'}
             </button>
             {message && <p className="mt-2 text-sm text-brand-700">{message}</p>}
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            {(busy || liveLogs.length > 0) && (
+              <div className="mt-4">
+                <LiveAgentLog
+                  entries={liveLogs}
+                  status={busy ? liveStatus : 'Done — opening review…'}
+                  title="Live analysis log"
+                  live={busy}
+                />
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-5">

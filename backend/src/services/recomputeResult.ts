@@ -23,6 +23,9 @@ export function recomputeFromBreakdown(
     remoteSensingSummary?: Record<string, unknown>;
     uncertaintyFraction?: number;
     adjusted: boolean;
+    reforestationPotential?: Record<string, unknown>;
+    sectionALabel?: string;
+    sectionBLabel?: string;
   }
 ): ICalculationResult {
   const breakdown: ISubtypeBreakdown[] = [];
@@ -84,6 +87,13 @@ export function recomputeFromBreakdown(
     method,
     caveats,
     remoteSensingSummary: opts.remoteSensingSummary,
+    reforestationPotential: opts.reforestationPotential,
+    sectionALabel:
+      opts.sectionALabel ||
+      'Section A — Current land-cover carbon sequestration (as identified)',
+    sectionBLabel:
+      opts.sectionBLabel ||
+      'Section B — Reforestation potential (convertible land covers → forest)',
   };
 }
 
