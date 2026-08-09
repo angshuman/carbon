@@ -41,13 +41,9 @@ export type GeeAnalysisResult = AoiLandCoverAnalysis & {
 let eeInitPromise: Promise<EeModule> | null = null;
 
 export function isGeeConfigured(): boolean {
-  if (!env.geePrivateKeyPath) return false;
-  const keyPath = resolveKeyPath(env.geePrivateKeyPath);
-  if (!fs.existsSync(keyPath)) return false;
-  if (env.geeProject) return true;
   try {
-    const key = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as { project_id?: string };
-    return Boolean(key.project_id);
+    const { project } = loadServiceAccount();
+    return Boolean(project);
   } catch {
     return false;
   }
@@ -58,30 +54,49 @@ function resolveKeyPath(p: string): string {
   return path.resolve(__dirname, '../../', p);
 }
 
+/** Parse GEE SA JSON from env (raw or base64) or from a key file path. */
 function loadServiceAccount(): {
   key: Record<string, unknown>;
   project: string;
   email: string;
 } {
-  if (!env.geePrivateKeyPath) {
-    throw new AppError(
-      'GEE_PRIVATE_KEY_PATH is not set. Live Google Earth Engine is required.',
-      503,
-      'GEE_NOT_CONFIGURED'
-    );
-  }
-  const keyPath = resolveKeyPath(env.geePrivateKeyPath);
-  if (!fs.existsSync(keyPath)) {
-    throw new AppError(
-      `GEE private key file not found at: ${keyPath}`,
-      503,
-      'GEE_NOT_CONFIGURED'
-    );
-  }
-  const key = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as Record<string, unknown> & {
+  let key: Record<string, unknown> & {
     project_id?: string;
     client_email?: string;
   };
+
+  if (env.geePrivateKeyJson) {
+    const raw = env.geePrivateKeyJson.trim();
+    try {
+      // Allow base64 (Railway multiline secrets sometimes stored that way)
+      const jsonStr =
+        raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+      key = JSON.parse(jsonStr) as typeof key;
+    } catch {
+      throw new AppError(
+        'GEE_PRIVATE_KEY_JSON is set but is not valid JSON (or base64 JSON).',
+        503,
+        'GEE_NOT_CONFIGURED'
+      );
+    }
+  } else if (env.geePrivateKeyPath) {
+    const keyPath = resolveKeyPath(env.geePrivateKeyPath);
+    if (!fs.existsSync(keyPath)) {
+      throw new AppError(
+        `GEE private key file not found at: ${keyPath}`,
+        503,
+        'GEE_NOT_CONFIGURED'
+      );
+    }
+    key = JSON.parse(fs.readFileSync(keyPath, 'utf8')) as typeof key;
+  } else {
+    throw new AppError(
+      'GEE is not configured. Set GEE_PRIVATE_KEY_JSON (Railway) or GEE_PRIVATE_KEY_PATH (local file).',
+      503,
+      'GEE_NOT_CONFIGURED'
+    );
+  }
+
   const project = env.geeProject || key.project_id || '';
   if (!project) {
     throw new AppError(
@@ -154,7 +169,7 @@ export async function analyzeAoiLandCover(
   void areaHa;
   if (!isGeeConfigured()) {
     throw new AppError(
-      'Google Earth Engine is not configured. Set GEE_PRIVATE_KEY_PATH and GEE_PROJECT.',
+      'Google Earth Engine is not configured. Set GEE_PRIVATE_KEY_JSON (or GEE_PRIVATE_KEY_PATH) and GEE_PROJECT.',
       503,
       'GEE_NOT_CONFIGURED'
     );

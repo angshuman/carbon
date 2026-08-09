@@ -22,7 +22,15 @@ Multi-tenant **Node.js + TypeScript + MongoDB** app for screening-level carbon s
 - **Calculations** — area × subtype rates, uncertainty ranges, t C ↔ t CO₂e (×3.67), optional GEE classification mix
 - **Reports** — generate (OpenAI or template), edit with version history, regenerate AI, export PDF
 
-## Quick start
+## Deploy (production)
+
+**Single platform for a solo team: [Railway](https://railway.app)** — API + web as two Docker services, MongoDB Atlas for the database.
+
+See **[docs/deploy-railway.md](docs/deploy-railway.md)** for step-by-step setup (env vars, GEE key as `GEE_PRIVATE_KEY_JSON`, CORS, domains).
+
+**Stripe subscriptions** → org licenses: **[docs/stripe-billing.md](docs/stripe-billing.md)**.
+
+## Quick start (local)
 
 ### Prerequisites
 

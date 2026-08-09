@@ -27,6 +27,8 @@ COPY package.json package-lock.json* ./
 RUN npm install --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
+# Platform admin allowlist (emails) — deploy with image; override via env if needed
+COPY config ./config
 RUN chown -R node:node /app
 
 EXPOSE 8000
