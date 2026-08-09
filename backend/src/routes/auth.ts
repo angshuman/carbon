@@ -5,6 +5,7 @@ import { Organization } from '../models/Organization';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { AppError, UnauthorizedError } from '../utils/errors';
 import { authenticate } from '../middleware/auth';
+import { env } from '../config/env';
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.post('/register', async (req, res) => {
   if (slugTaken) slug = `${slug}-${Date.now().toString(36)}`;
 
   const trialExpiry = new Date();
-  trialExpiry.setDate(trialExpiry.getDate() + 30);
+  trialExpiry.setDate(trialExpiry.getDate() + env.productTrialDays);
 
   const org = await Organization.create({
     name: body.organizationName,

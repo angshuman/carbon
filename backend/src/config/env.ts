@@ -43,6 +43,8 @@ export const env = {
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? '',
   seedDemoData: (process.env.SEED_DEMO_DATA ?? 'true').toLowerCase() === 'true',
   isDev: (process.env.NODE_ENV ?? 'development') !== 'production',
+  /** Days of free product trial on org registration (not Stripe trial) */
+  productTrialDays: parseInt(process.env.PRODUCT_TRIAL_DAYS ?? '7', 10) || 7,
 
   // Stripe Billing
   stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
