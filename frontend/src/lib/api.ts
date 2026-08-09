@@ -40,6 +40,8 @@ export interface AdminOrgRow {
   name: string;
   slug: string;
   contactEmail?: string;
+  memberEmails?: string[];
+  owners?: Array<{ email: string; name: string; role: string }>;
   licenseStatus: string;
   licenseTier: string;
   maxSeats: number;
@@ -386,6 +388,24 @@ export const api = {
   ) =>
     request<{ organization: Organization }>(`/admin/organizations/${id}`, {
       method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  /** Partner free access: look up user by email → enable freeUsage on their org */
+  adminGrantFreeByEmail: (data: {
+    email: string;
+    freeUsage?: boolean;
+    maxSeats?: number;
+    maxReports?: number;
+    maxRegions?: number;
+    adminNotes?: string;
+  }) =>
+    request<{
+      organization: AdminOrgRow;
+      user: { email: string; name: string; role: string };
+      message: string;
+    }>('/admin/grant-free-by-email', {
+      method: 'POST',
       body: JSON.stringify(data),
     }),
 

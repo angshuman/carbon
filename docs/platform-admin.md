@@ -49,15 +49,22 @@ PLATFORM_ADMINS_FILE=/secrets/platform-admins.json
 
 **Sources are merged** (file + env). Case-insensitive.
 
-## Partner free access
+## Partner free access — how it works
 
-On **Admin** for any org:
+Free access is on an **organization**, not “add this email to your company.”
 
-1. Enable **Partner free access** (`freeUsage: true`)
-2. Optionally set **max seats / regions / reports** for soft structure
-3. Save
+### Flow
 
-Effects:
+1. **Partner registers** at `/register` with their own company name  
+   → they get their own org + owner user (e.g. `partner@acme.com` at “Acme Partners”).
+2. **You open Admin** and either:
+   - **Grant by email:** enter `partner@acme.com` → we find their org and turn on free usage, or  
+   - **Find their org** in the list → check **Partner free access** → Save.
+3. They keep using their login; they are **not** invited into your org.
+
+You do **not** add them as a user under Acme Carbon Labs.
+
+### Effects
 
 | Gate | Free partner |
 |------|----------------|

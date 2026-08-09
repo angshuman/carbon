@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { Types } from 'mongoose';
 import { authenticate, requirePlatformAdmin } from '../middleware/auth';
 import { Organization } from '../models/Organization';
 import { User } from '../models/User';
-import { NotFoundError } from '../utils/errors';
+import { AppError, NotFoundError } from '../utils/errors';
 import { countOrgReports } from '../services/usage';
 import { Report } from '../models/Report';
 import { Region } from '../models/Region';
@@ -12,15 +13,89 @@ import { ReforestationProject } from '../models/ReforestationProject';
 const router = Router();
 router.use(authenticate, requirePlatformAdmin);
 
+async function serializeOrg(o: {
+  _id: Types.ObjectId;
+  name: string;
+  slug: string;
+  contactEmail?: string;
+  licenseStatus: string;
+  licenseTier: string;
+  maxSeats: number;
+  licenseExpiresAt?: Date;
+  freeUsage?: boolean;
+  adminNotes?: string;
+  features?: unknown;
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  updatedAt?: Date;
+  createdAt?: Date;
+}) {
+  const id = o._id.toString();
+  const [seats, reports, regions, reforest, members] = await Promise.all([
+    User.countDocuments({ organizationId: o._id, isActive: true }),
+    countOrgReports(id),
+    Region.countDocuments({ organizationId: o._id }),
+    ReforestationProject.countDocuments({ organizationId: o._id }),
+    User.find({ organizationId: o._id })
+      .select('email name role isActive')
+      .sort({ role: 1 })
+      .lean(),
+  ]);
+  const owners = members.filter((m) => m.role === 'owner' || m.role === 'admin');
+  return {
+    id,
+    name: o.name,
+    slug: o.slug,
+    contactEmail: o.contactEmail,
+    memberEmails: members.map((m) => m.email),
+    owners: owners.map((m) => ({
+      email: m.email,
+      name: m.name,
+      role: m.role,
+    })),
+    licenseStatus: o.licenseStatus,
+    licenseTier: o.licenseTier,
+    maxSeats: o.maxSeats,
+    licenseExpiresAt: o.licenseExpiresAt,
+    freeUsage: Boolean(o.freeUsage),
+    adminNotes: o.adminNotes || '',
+    features: o.features,
+    stripeCustomerId: o.stripeCustomerId || null,
+    stripeSubscriptionId: o.stripeSubscriptionId || null,
+    usage: {
+      seats,
+      regions,
+      reports: reports.total,
+      reportsGround: reports.ground,
+      reportsReforestation: reports.reforestation,
+      reforestationProjects: reforest,
+    },
+    updatedAt: o.updatedAt,
+    createdAt: o.createdAt,
+  };
+}
+
 /** List all organizations with usage snapshot */
 router.get('/organizations', async (req, res) => {
   const q = String(req.query.q || '').trim();
+  let orgIdsFromUsers: Types.ObjectId[] = [];
+  if (q) {
+    const users = await User.find({
+      email: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+    })
+      .select('organizationId')
+      .limit(50)
+      .lean();
+    orgIdsFromUsers = users.map((u) => u.organizationId);
+  }
+
   const filter = q
     ? {
         $or: [
           { name: new RegExp(q, 'i') },
           { slug: new RegExp(q, 'i') },
           { contactEmail: new RegExp(q, 'i') },
+          ...(orgIdsFromUsers.length ? [{ _id: { $in: orgIdsFromUsers } }] : []),
         ],
       }
     : {};
@@ -30,44 +105,70 @@ router.get('/organizations', async (req, res) => {
     .limit(200)
     .lean();
 
-  const items = await Promise.all(
-    orgs.map(async (o) => {
-      const id = o._id.toString();
-      const [seats, reports, regions, reforest] = await Promise.all([
-        User.countDocuments({ organizationId: o._id, isActive: true }),
-        countOrgReports(id),
-        Region.countDocuments({ organizationId: o._id }),
-        ReforestationProject.countDocuments({ organizationId: o._id }),
-      ]);
-      return {
-        id,
-        name: o.name,
-        slug: o.slug,
-        contactEmail: o.contactEmail,
-        licenseStatus: o.licenseStatus,
-        licenseTier: o.licenseTier,
-        maxSeats: o.maxSeats,
-        licenseExpiresAt: o.licenseExpiresAt,
-        freeUsage: Boolean(o.freeUsage),
-        adminNotes: o.adminNotes || '',
-        features: o.features,
-        stripeCustomerId: o.stripeCustomerId || null,
-        stripeSubscriptionId: o.stripeSubscriptionId || null,
-        usage: {
-          seats,
-          regions,
-          reports: reports.total,
-          reportsGround: reports.ground,
-          reportsReforestation: reports.reforestation,
-          reforestationProjects: reforest,
-        },
-        updatedAt: o.updatedAt,
-        createdAt: o.createdAt,
-      };
-    })
-  );
-
+  const items = await Promise.all(orgs.map((o) => serializeOrg(o)));
   res.json({ organizations: items });
+});
+
+/**
+ * Grant (or revoke) partner free access by a user email.
+ * Looks up the user's organization — partner must already have registered.
+ */
+router.post('/grant-free-by-email', async (req, res) => {
+  const body = z
+    .object({
+      email: z.string().email(),
+      freeUsage: z.boolean().default(true),
+      maxSeats: z.number().int().min(1).max(10000).optional(),
+      maxReports: z.number().int().min(0).optional(),
+      maxRegions: z.number().int().min(0).optional(),
+      adminNotes: z.string().max(2000).optional(),
+    })
+    .parse(req.body);
+
+  const user = await User.findOne({
+    email: body.email.toLowerCase().trim(),
+  });
+  if (!user) {
+    throw new AppError(
+      `No user with email ${body.email}. They must register (or be invited) first, then grant free access to their organization.`,
+      404,
+      'USER_NOT_FOUND'
+    );
+  }
+
+  const org = await Organization.findById(user.organizationId);
+  if (!org) throw new NotFoundError('Organization not found for that user');
+
+  org.freeUsage = body.freeUsage;
+  if (body.freeUsage) {
+    org.licenseStatus = 'active';
+  }
+  if (body.maxSeats !== undefined) org.maxSeats = body.maxSeats;
+  if (body.maxReports !== undefined || body.maxRegions !== undefined) {
+    org.features = {
+      ...org.features,
+      ...(body.maxReports !== undefined ? { maxReports: body.maxReports } : {}),
+      ...(body.maxRegions !== undefined ? { maxRegions: body.maxRegions } : {}),
+    };
+  }
+  if (body.adminNotes !== undefined) {
+    org.adminNotes = body.adminNotes;
+  } else if (body.freeUsage) {
+    const note = `Free partner access for ${user.email}`;
+    org.adminNotes = org.adminNotes
+      ? `${org.adminNotes}\n${note}`
+      : note;
+  }
+
+  await org.save();
+  const row = await serializeOrg(org.toObject());
+  res.json({
+    organization: row,
+    user: { email: user.email, name: user.name, role: user.role },
+    message: body.freeUsage
+      ? `Free access enabled for org "${org.name}" (via ${user.email}).`
+      : `Free access disabled for org "${org.name}".`,
+  });
 });
 
 router.get('/organizations/:id', async (req, res) => {

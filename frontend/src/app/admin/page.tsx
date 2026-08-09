@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
@@ -22,6 +22,8 @@ export default function PlatformAdminPage() {
   const [message, setMessage] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [edit, setEdit] = useState<Record<string, Partial<AdminOrgRow>>>({});
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerBusy, setPartnerBusy] = useState(false);
 
   async function load(search = q) {
     setError('');
@@ -50,6 +52,32 @@ export default function PlatformAdminPage() {
     const e = edit[id];
     if (e && key in e) return (e as Record<string, unknown>)[key];
     return fallback;
+  }
+
+  async function grantByEmail(e: FormEvent) {
+    e.preventDefault();
+    setPartnerBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await api.adminGrantFreeByEmail({
+        email: partnerEmail.trim(),
+        freeUsage: true,
+        adminNotes: `Partner free access for ${partnerEmail.trim()}`,
+      });
+      setMessage(res.message);
+      setPartnerEmail('');
+      setQ(res.user.email);
+      await load(res.user.email);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not grant free access. User must exist (register first).'
+      );
+    } finally {
+      setPartnerBusy(false);
+    }
   }
 
   async function save(org: AdminOrgRow) {
@@ -96,7 +124,10 @@ export default function PlatformAdminPage() {
     }
   }
 
-  function patch(id: string, patch: Partial<AdminOrgRow> & { features?: object }) {
+  function patch(
+    id: string,
+    patch: Partial<AdminOrgRow> & { features?: object }
+  ) {
     setEdit((prev) => ({
       ...prev,
       [id]: { ...prev[id], ...patch },
@@ -125,12 +156,9 @@ export default function PlatformAdminPage() {
         <div>
           <h1 className="text-2xl font-bold">Platform admin</h1>
           <p className="text-sm text-slate-500 max-w-2xl">
-            Dev-team only (emails in{' '}
-            <code className="text-xs bg-slate-100 px-1 rounded">
-              platform-admins.json
-            </code>
-            ). Customers never see this nav. Use{' '}
-            <strong>Free usage</strong> for design partners without Stripe.
+            Free access is granted to a <strong>partner&apos;s organization</strong>
+            , not by adding them to your org. They register their own account;
+            you enable free usage on their company below (or by email).
           </p>
         </div>
         <Link href="/hub" className="text-sm text-brand-700">
@@ -148,6 +176,46 @@ export default function PlatformAdminPage() {
           {error}
         </p>
       )}
+
+      {/* Grant by email */}
+      <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/40 p-5">
+        <h2 className="font-semibold text-emerald-950">
+          Grant partner free access by email
+        </h2>
+        <ol className="text-xs text-slate-600 mt-2 list-decimal pl-4 space-y-1">
+          <li>
+            Partner signs up at <strong>Register</strong> (creates their own
+            organization).
+          </li>
+          <li>Enter their login email here and grant free access.</li>
+          <li>
+            You do <em>not</em> invite them into Acme / your org.
+          </li>
+        </ol>
+        <form
+          onSubmit={grantByEmail}
+          className="mt-4 flex flex-wrap gap-2 items-end"
+        >
+          <label className="text-sm flex-1 min-w-[16rem]">
+            Partner user email
+            <input
+              type="email"
+              required
+              value={partnerEmail}
+              onChange={(e) => setPartnerEmail(e.target.value)}
+              placeholder="partner@company.com"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={partnerBusy}
+            className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-medium disabled:opacity-50"
+          >
+            {partnerBusy ? 'Granting…' : 'Enable free access'}
+          </button>
+        </form>
+      </section>
 
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
@@ -178,7 +246,7 @@ export default function PlatformAdminPage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, slug, email…"
+          placeholder="Search org name, slug, or user email…"
           className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <button
@@ -202,7 +270,9 @@ export default function PlatformAdminPage() {
           const maxRegions = Number(
             featEdit?.maxRegions ?? org.features?.maxRegions ?? 0
           );
-          const notes = String(field(org.id, 'adminNotes', org.adminNotes || ''));
+          const notes = String(
+            field(org.id, 'adminNotes', org.adminNotes || '')
+          );
 
           return (
             <div
@@ -213,14 +283,23 @@ export default function PlatformAdminPage() {
                 <div>
                   <div className="font-semibold text-slate-900">{org.name}</div>
                   <div className="text-xs text-slate-500">
-                    {org.slug} · {org.contactEmail || 'no email'} ·{' '}
+                    {org.slug} ·{' '}
                     <span className="capitalize">{org.licenseStatus}</span> /{' '}
                     <span className="capitalize">{org.licenseTier}</span>
                     {free ? (
                       <span className="ml-2 text-emerald-700 font-medium">
-                        FREE USAGE
+                        FREE ACCESS
                       </span>
                     ) : null}
+                  </div>
+                  <div className="text-xs text-slate-600 mt-1">
+                    <span className="text-slate-400">Users: </span>
+                    {(org.owners || [])
+                      .map((o) => `${o.email} (${o.role})`)
+                      .join(', ') ||
+                      org.memberEmails?.join(', ') ||
+                      org.contactEmail ||
+                      '—'}
                   </div>
                 </div>
                 <div className="text-xs text-slate-500 text-right">
@@ -235,7 +314,7 @@ export default function PlatformAdminPage() {
               </div>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                <label className="flex items-center gap-2 border border-emerald-100 bg-emerald-50/50 rounded-lg px-3 py-2">
+                <label className="flex items-center gap-2 border border-emerald-100 bg-emerald-50/50 rounded-lg px-3 py-2 sm:col-span-2">
                   <input
                     type="checkbox"
                     checked={free}
@@ -248,8 +327,8 @@ export default function PlatformAdminPage() {
                       Partner free access
                     </span>
                     <span className="block text-[11px] text-slate-500">
-                      No Stripe; skips license expiry, report caps, and region
-                      caps. Raise max seats below if the partner needs more users.
+                      Applies to this whole organization (all their users). No
+                      Stripe. Toggle off to restore normal billing gates.
                     </span>
                   </span>
                 </label>
@@ -260,7 +339,9 @@ export default function PlatformAdminPage() {
                     min={1}
                     value={maxSeats}
                     onChange={(e) =>
-                      patch(org.id, { maxSeats: parseInt(e.target.value, 10) })
+                      patch(org.id, {
+                        maxSeats: parseInt(e.target.value, 10),
+                      })
                     }
                     className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                   />
@@ -311,7 +392,7 @@ export default function PlatformAdminPage() {
                     patch(org.id, { adminNotes: e.target.value })
                   }
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                  placeholder="e.g. design partner, freemium pilot"
+                  placeholder="e.g. design partner — free pilot Q3"
                 />
               </label>
 
@@ -324,11 +405,6 @@ export default function PlatformAdminPage() {
                 >
                   {busyId === org.id ? 'Saving…' : 'Save'}
                 </button>
-                {org.stripeSubscriptionId && (
-                  <span className="text-[10px] text-slate-400 self-center font-mono">
-                    sub {org.stripeSubscriptionId.slice(0, 18)}…
-                  </span>
-                )}
               </div>
             </div>
           );
