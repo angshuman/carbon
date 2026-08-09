@@ -119,7 +119,9 @@ router.post(
     const org = await Organization.findById(req.user!.organizationId);
     if (!org) throw new NotFoundError('Organization not found');
 
-    const { assertCanCreateReport } = await import('../services/usage');
+    const { assertCanCreateReport, recordReportGenerated } = await import(
+      '../services/usage'
+    );
     await assertCanCreateReport(org);
 
     if (body.useAi && !org.freeUsage && !org.features.aiReports) {
@@ -195,6 +197,7 @@ router.post(
         },
       ];
       await report.save();
+      await recordReportGenerated(org._id.toString());
       await appendProjectAgentRun(region._id.toString(), run, report._id.toString());
     } catch (err) {
       const reasoningRun = (
@@ -213,6 +216,7 @@ router.post(
         );
       }
       await report.save();
+      // Failed attempts do not consume quota (lifetime only increments on success)
       throw new AppError(report.errorMessage, 500, 'REPORT_FAILED');
     }
 

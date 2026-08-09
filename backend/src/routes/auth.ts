@@ -53,13 +53,14 @@ router.post('/register', async (req, res) => {
     licenseExpiresAt: trialExpiry,
     contactEmail: body.email,
     features: {
-      maxRegions: 25,
-      maxReports: 50,
+      maxRegions: 10,
+      maxReports: 1, // one lifetime report (ground or reforestation)
       geeAnalysis: true,
       aiReports: true,
-      exportPdf: true,
+      exportPdf: false, // on-screen only; no PDF on trial
       multiLandTypes: true,
     },
+    reportsGeneratedLifetime: 0,
   });
 
   const user = await User.create({

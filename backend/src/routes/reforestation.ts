@@ -375,8 +375,10 @@ router.post(
     const org = await Organization.findById(req.user!.organizationId);
     if (!org) throw new NotFoundError('Organization not found');
 
-    // First-time reforestation report counts toward shared report quota
-    const { assertCanCreateReport } = await import('../services/usage');
+    // First-time reforestation report counts toward shared lifetime report quota
+    const { assertCanCreateReport, recordReportGenerated } = await import(
+      '../services/usage'
+    );
     const hadReport = Boolean(project.report?.generatedAt);
     await assertCanCreateReport(org, { isUpdateExisting: hadReport });
 
@@ -402,6 +404,9 @@ router.post(
         { ...content.reasoningRun, reportId: project._id.toString() },
       ].slice(-20);
       await project.save();
+      if (!hadReport) {
+        await recordReportGenerated(org._id.toString());
+      }
       sseEnd(res, 'complete', { project, report: project.report });
     } catch (err) {
       const reasoningRun = (err as Error & { reasoningRun?: ReasoningRun }).reasoningRun;

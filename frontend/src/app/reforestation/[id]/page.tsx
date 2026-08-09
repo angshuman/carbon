@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { LiveAgentLog } from '@/components/LiveAgentLog';
+import { useAuth } from '@/lib/auth';
 import {
   api,
   ReforestationProject,
@@ -194,6 +195,9 @@ interface ReforestPkg {
 export default function ReforestationDetailPage() {
   const params = useParams();
   const id = params.id as string;
+  const { organization } = useAuth();
+  const canPdf =
+    organization?.freeUsage || organization?.features?.exportPdf !== false;
   const [project, setProject] = useState<ReforestationProject | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -392,7 +396,7 @@ export default function ReforestationDetailPage() {
           >
             Generate report
           </button>
-          {report && (
+          {report && canPdf && (
             <button
               type="button"
               onClick={downloadPdf}
@@ -400,6 +404,11 @@ export default function ReforestationDetailPage() {
             >
               Download PDF
             </button>
+          )}
+          {report && !canPdf && (
+            <span className="px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-sm">
+              PDF (upgrade to download)
+            </span>
           )}
         </div>
       </div>

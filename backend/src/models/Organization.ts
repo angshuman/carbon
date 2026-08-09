@@ -33,6 +33,11 @@ export interface IOrganization extends Document {
   freeUsage?: boolean;
   /** Optional note from platform admin */
   adminNotes?: string;
+  /**
+   * Lifetime report generations (ground + reforestation first-time).
+   * Never decreases when a report is archived/deleted — prevents quota reset.
+   */
+  reportsGeneratedLifetime?: number;
   /** Stripe Customer id (cus_…) */
   stripeCustomerId?: string;
   /** Active Stripe Subscription id (sub_…) */
@@ -77,6 +82,7 @@ const organizationSchema = new Schema<IOrganization>(
     features: { type: featuresSchema, default: () => ({}) },
     freeUsage: { type: Boolean, default: false, index: true },
     adminNotes: { type: String },
+    reportsGeneratedLifetime: { type: Number, default: 0, min: 0 },
     stripeCustomerId: { type: String, index: true, sparse: true },
     stripeSubscriptionId: { type: String, index: true, sparse: true },
     stripePriceId: { type: String },

@@ -113,12 +113,13 @@ export async function downgradeOrgToTrial(org: IOrganization): Promise<void> {
   org.stripeSubscriptionId = undefined;
   org.stripePriceId = undefined;
   org.maxSeats = Math.min(org.maxSeats, 3);
+  // After cancel, fall back to trial-like limits (lifetime counter still applies)
   org.features = {
     maxRegions: 10,
-    maxReports: 20,
+    maxReports: 1,
     geeAnalysis: true,
     aiReports: true,
-    exportPdf: true,
+    exportPdf: false,
     multiLandTypes: true,
   };
   await org.save();

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { useAuth } from '@/lib/auth';
 import { api, Report, ReasoningRun } from '@/lib/api';
 
 /** Structured package returned with client-grade reports */
@@ -120,6 +121,8 @@ type ReportWithPackage = Report & { package?: ReportPackage };
 export default function ReportDetailPage() {
   const params = useParams();
   const id = params.id as string;
+  const { organization } = useAuth();
+  const canPdf = organization?.freeUsage || organization?.features?.exportPdf !== false;
   const [report, setReport] = useState<ReportWithPackage | null>(null);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
@@ -237,12 +240,21 @@ export default function ReportDetailPage() {
           >
             Regenerate full package
           </button>
-          <button
-            onClick={downloadPdf}
-            className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm"
-          >
-            Download PDF
-          </button>
+          {canPdf ? (
+            <button
+              onClick={downloadPdf}
+              className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm"
+            >
+              Download PDF
+            </button>
+          ) : (
+            <span
+              className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-sm"
+              title="Upgrade to download PDF"
+            >
+              PDF (upgrade)
+            </span>
+          )}
         </div>
       </div>
 
