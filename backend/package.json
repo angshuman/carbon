@@ -7,7 +7,9 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "stripe:setup": "tsx src/scripts/setupStripe.ts",
+    "stripe:bootstrap": "tsx src/scripts/bootstrapStripeLocal.ts"
   },
   "dependencies": {
     "@google/earthengine": "^1.7.37",
@@ -22,6 +24,7 @@
     "morgan": "^1.10.0",
     "openai": "^4.77.0",
     "pdfkit": "^0.15.2",
+    "stripe": "^17.7.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {

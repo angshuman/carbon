@@ -90,6 +90,17 @@ async function main() {
       credentials: true,
     })
   );
+
+  // Stripe webhooks need the raw body for signature verification — mount BEFORE json()
+  const { stripeWebhookHandler } = await import('./routes/billing');
+  app.post(
+    '/api/billing/webhook',
+    express.raw({ type: 'application/json' }),
+    (req, res) => {
+      void stripeWebhookHandler(req, res);
+    }
+  );
+
   app.use(express.json({ limit: '5mb' }));
   app.use(morgan(env.isDev ? 'dev' : 'combined'));
 

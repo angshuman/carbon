@@ -12,7 +12,9 @@
     "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "build": "npm run build -w backend && npm run build -w frontend",
-    "seed": "npm run seed -w backend"
+    "seed": "npm run seed -w backend",
+    "stripe:setup": "npm run stripe:setup -w backend",
+    "stripe:bootstrap": "npm run stripe:bootstrap -w backend"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

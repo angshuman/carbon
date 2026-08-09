@@ -8,6 +8,7 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   organizationId: string;
+  isPlatformAdmin?: boolean;
 }
 
 export interface Organization {
@@ -27,6 +28,48 @@ export interface Organization {
     exportPdf: boolean;
     multiLandTypes: boolean;
   };
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  stripePriceId?: string;
+  freeUsage?: boolean;
+  adminNotes?: string;
+}
+
+export interface AdminOrgRow {
+  id: string;
+  name: string;
+  slug: string;
+  contactEmail?: string;
+  licenseStatus: string;
+  licenseTier: string;
+  maxSeats: number;
+  licenseExpiresAt?: string;
+  freeUsage: boolean;
+  adminNotes: string;
+  features?: Organization['features'];
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  usage: {
+    seats: number;
+    regions: number;
+    reports: number;
+    reportsGround: number;
+    reportsReforestation: number;
+    reforestationProjects: number;
+  };
+  updatedAt?: string;
+  createdAt?: string;
+}
+
+export interface BillingPlan {
+  tier: string;
+  name: string;
+  description: string;
+  priceLabel: string;
+  maxSeats: number;
+  features: Organization['features'];
+  configured: boolean;
+  priceId: string | null;
 }
 
 export interface Region {
@@ -267,6 +310,81 @@ export const api = {
 
   updateLicense: (data: Record<string, unknown>) =>
     request('/organizations/current/license', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  getBillingPlans: () =>
+    request<{
+      configured: boolean;
+      trialDays: number;
+      plans: BillingPlan[];
+    }>('/billing/plans'),
+
+  getBillingStatus: () =>
+    request<{
+      stripeConfigured: boolean;
+      billing: {
+        licenseStatus: string;
+        licenseTier: string;
+        maxSeats: number;
+        licenseExpiresAt?: string;
+        stripeCustomerId: string | null;
+        stripeSubscriptionId: string | null;
+        stripePriceId: string | null;
+        hasActiveSubscription: boolean;
+      };
+    }>('/billing/status'),
+
+  createCheckout: (tier: string) =>
+    request<{ url: string; sessionId: string; plan?: string }>(
+      '/billing/checkout',
+      {
+        method: 'POST',
+        body: JSON.stringify({ tier }),
+      }
+    ),
+
+  createBillingPortal: () =>
+    request<{ url: string }>('/billing/portal', {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  adminStats: () =>
+    request<{
+      organizations: number;
+      users: number;
+      reports: number;
+      freeUsageOrgs: number;
+    }>('/admin/stats'),
+
+  adminListOrgs: (q?: string) =>
+    request<{ organizations: AdminOrgRow[] }>(
+      q
+        ? `/admin/organizations?q=${encodeURIComponent(q)}`
+        : '/admin/organizations'
+    ),
+
+  adminUpdateOrg: (
+    id: string,
+    data: {
+      freeUsage?: boolean;
+      adminNotes?: string;
+      maxSeats?: number;
+      licenseStatus?: string;
+      licenseTier?: string;
+      licenseExpiresAt?: string | null;
+      features?: {
+        maxRegions?: number;
+        maxReports?: number;
+        geeAnalysis?: boolean;
+        aiReports?: boolean;
+        exportPdf?: boolean;
+      };
+    }
+  ) =>
+    request<{ organization: Organization }>(`/admin/organizations/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),

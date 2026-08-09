@@ -31,9 +31,36 @@ export const env = {
   openaiModel: process.env.OPENAI_MODEL ?? 'gpt-4o',
   openaiBaseUrl: process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
   geeServiceAccountEmail: process.env.GEE_SERVICE_ACCOUNT_EMAIL ?? '',
+  /** Path to service-account JSON (local Docker / file mount) */
   geePrivateKeyPath: process.env.GEE_PRIVATE_KEY_PATH ?? '',
+  /**
+   * Full service-account JSON as a string (Railway / PaaS).
+   * Prefer this in production — no secret files to mount.
+   * Can be raw JSON or base64-encoded JSON.
+   */
+  geePrivateKeyJson: process.env.GEE_PRIVATE_KEY_JSON ?? '',
   geeProject: process.env.GEE_PROJECT ?? '',
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? '',
   seedDemoData: (process.env.SEED_DEMO_DATA ?? 'true').toLowerCase() === 'true',
   isDev: (process.env.NODE_ENV ?? 'development') !== 'production',
+
+  // Stripe Billing
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
+  /** Public site origin for Checkout success/cancel + Portal return (e.g. http://localhost:3000) */
+  appPublicUrl: process.env.APP_PUBLIC_URL ?? 'http://localhost:3000',
+  /** Optional trial days on new Checkout subscriptions */
+  stripeTrialDays: parseInt(process.env.STRIPE_TRIAL_DAYS ?? '0', 10) || 0,
+
+  /**
+   * Optional extra admin emails (comma-separated). Merged with
+   * config/platform-admins.json — see platformAdmins.ts.
+   */
+  platformAdminEmails: (process.env.PLATFORM_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
 };
+
+// Re-export for callers that imported from env
+export { isPlatformAdminEmail } from './platformAdmins';

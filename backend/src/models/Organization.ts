@@ -18,12 +18,27 @@ export interface IOrganization extends Document {
   licenseKey?: string;
   features: {
     maxRegions: number;
+    /** Combined ground + reforestation reports */
     maxReports: number;
     geeAnalysis: boolean;
     aiReports: boolean;
     exportPdf: boolean;
-    multiLandTypes: boolean;
+    /** @deprecated not used for billing; land types always available */
+    multiLandTypes?: boolean;
   };
+  /**
+   * Platform-admin grant: free unlimited-ish usage (skips Stripe + soft caps
+   * unless admin set explicit feature numbers). License treated as valid.
+   */
+  freeUsage?: boolean;
+  /** Optional note from platform admin */
+  adminNotes?: string;
+  /** Stripe Customer id (cus_…) */
+  stripeCustomerId?: string;
+  /** Active Stripe Subscription id (sub_…) */
+  stripeSubscriptionId?: string;
+  /** Current Stripe Price id (price_…) */
+  stripePriceId?: string;
   contactEmail?: string;
   metadata?: Record<string, unknown>;
   createdAt: Date;
@@ -37,7 +52,7 @@ const featuresSchema = new Schema(
     geeAnalysis: { type: Boolean, default: true },
     aiReports: { type: Boolean, default: true },
     exportPdf: { type: Boolean, default: true },
-    multiLandTypes: { type: Boolean, default: false },
+    multiLandTypes: { type: Boolean, default: true },
   },
   { _id: false }
 );
@@ -60,6 +75,11 @@ const organizationSchema = new Schema<IOrganization>(
     licenseExpiresAt: { type: Date },
     licenseKey: { type: String },
     features: { type: featuresSchema, default: () => ({}) },
+    freeUsage: { type: Boolean, default: false, index: true },
+    adminNotes: { type: String },
+    stripeCustomerId: { type: String, index: true, sparse: true },
+    stripeSubscriptionId: { type: String, index: true, sparse: true },
+    stripePriceId: { type: String },
     contactEmail: { type: String },
     metadata: { type: Schema.Types.Mixed },
   },
