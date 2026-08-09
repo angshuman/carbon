@@ -119,19 +119,10 @@ router.post(
     const org = await Organization.findById(req.user!.organizationId);
     if (!org) throw new NotFoundError('Organization not found');
 
-    const reportCount = await Report.countDocuments({
-      organizationId: org._id,
-      status: { $ne: 'archived' },
-    });
-    if (reportCount >= org.features.maxReports) {
-      throw new AppError(
-        `Report limit reached (${org.features.maxReports}). Upgrade license.`,
-        402,
-        'REPORT_LIMIT'
-      );
-    }
+    const { assertCanCreateReport } = await import('../services/usage');
+    await assertCanCreateReport(org);
 
-    if (body.useAi && !org.features.aiReports) {
+    if (body.useAi && !org.freeUsage && !org.features.aiReports) {
       throw new AppError('AI reports not enabled on this license', 402);
     }
 
@@ -359,12 +350,21 @@ router.delete(
 );
 
 /** Export multi-page PDF with maps, charts, coordinates, computation */
-router.get('/:id/pdf', async (req, res) => {
+router.get(
+  '/:id/pdf',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst', 'viewer'),
+  async (req, res) => {
   const report = await Report.findOne({
     _id: req.params.id,
     organizationId: req.user!.organizationId,
   });
   if (!report) throw new NotFoundError('Report not found');
+
+  const org = await Organization.findById(req.user!.organizationId);
+  if (!org) throw new NotFoundError('Organization not found');
+  const { assertCanExportPdf } = await import('../services/usage');
+  await assertCanExportPdf(org);
 
   let pkg = report.package as unknown as ReportPackage | undefined;
   if (!pkg?.site || !pkg?.carbon || !pkg?.computation) {
@@ -410,6 +410,7 @@ router.get('/:id/pdf', async (req, res) => {
   const doc = buildReportPdf(pkg, report.title, report.summary, report.aiInsights);
   doc.pipe(res);
   doc.end();
-});
+  }
+);
 
 export default router;

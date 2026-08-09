@@ -1,0 +1,7 @@
+{
+  "_comment": "Copy to platform-admins.json (or set PLATFORM_ADMIN_EMAILS). Only these emails see /admin and can call /api/admin. Customers never get this access via org role.",
+  "emails": [
+    "you@yourcompany.com",
+    "teammate@yourcompany.com"
+  ]
+}

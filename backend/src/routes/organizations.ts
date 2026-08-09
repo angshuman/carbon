@@ -100,9 +100,14 @@ router.post(
       organizationId: org._id,
       isActive: true,
     });
+    // freeUsage partners: still respect maxSeats unless admin raised it
     if (seatCount >= org.maxSeats) {
       throw new AppError(
-        `Seat limit reached (${org.maxSeats}). Upgrade license to add more users.`,
+        `Seat limit reached (${org.maxSeats}). ${
+          org.freeUsage
+            ? 'Ask platform admin to raise seats for this free-access org.'
+            : 'Upgrade license to add more users.'
+        }`,
         402,
         'SEAT_LIMIT'
       );

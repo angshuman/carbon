@@ -1,0 +1,6 @@
+{
+  "_comment": "Platform operators only (dev team). Not customer org admins. Deploy this file with the API image, or override with PLATFORM_ADMIN_EMAILS.",
+  "emails": [
+    "admin@acme.demo"
+  ]
+}

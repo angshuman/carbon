@@ -95,7 +95,7 @@ router.post(
     if (!org) throw new NotFoundError('Organization not found');
 
     const count = await Region.countDocuments({ organizationId: org._id });
-    if (count >= org.features.maxRegions) {
+    if (!org.freeUsage && count >= org.features.maxRegions) {
       throw new AppError(
         `Region limit reached (${org.features.maxRegions}). Upgrade license.`,
         402,

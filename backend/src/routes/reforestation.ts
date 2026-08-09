@@ -375,6 +375,11 @@ router.post(
     const org = await Organization.findById(req.user!.organizationId);
     if (!org) throw new NotFoundError('Organization not found');
 
+    // First-time reforestation report counts toward shared report quota
+    const { assertCanCreateReport } = await import('../services/usage');
+    const hadReport = Boolean(project.report?.generatedAt);
+    await assertCanCreateReport(org, { isUpdateExisting: hadReport });
+
     initSse(res);
     const onEntry = sseLogListener(res);
 
@@ -418,6 +423,7 @@ router.post(
 /** PDF export for reforestation report */
 router.get(
   '/:id/report/pdf',
+  requireValidLicense,
   requireRoles('owner', 'admin', 'analyst', 'viewer'),
   async (req, res) => {
     const project = await ReforestationProject.findOne({
@@ -429,6 +435,9 @@ router.get(
       throw new AppError('Generate a report first', 400);
     }
     const org = await Organization.findById(req.user!.organizationId);
+    if (!org) throw new NotFoundError('Organization not found');
+    const { assertCanExportPdf } = await import('../services/usage');
+    await assertCanExportPdf(org);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',

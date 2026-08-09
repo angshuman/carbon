@@ -19,6 +19,8 @@ backend/.env
 frontend/.env.local
 backend/secrets/
 **/secrets/
+# Optional local-only admin allowlist (not committed)
+backend/config/platform-admins.local.json
 *.pem
 *.p12
 gee-key.json

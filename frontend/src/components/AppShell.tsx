@@ -91,6 +91,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 Organization
               </Link>
+              {user.isPlatformAdmin && (
+                <Link
+                  href="/admin"
+                  className={`px-3 py-1.5 rounded-md text-sm font-medium ${
+                    pathname.startsWith('/admin')
+                      ? 'bg-amber-50 text-amber-900'
+                      : 'text-amber-800/80 hover:bg-amber-50'
+                  }`}
+                >
+                  Admin
+                </Link>
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm">

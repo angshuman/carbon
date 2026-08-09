@@ -58,7 +58,7 @@ router.post('/register', async (req, res) => {
       geeAnalysis: true,
       aiReports: true,
       exportPdf: true,
-      multiLandTypes: false,
+      multiLandTypes: true,
     },
   });
 
@@ -159,6 +159,7 @@ router.get('/me', authenticate, async (req, res) => {
   const user = await User.findById(req.user!.id);
   if (!user) throw new UnauthorizedError();
   const org = await Organization.findById(user.organizationId);
+  const { isPlatformAdminEmail } = await import('../config/env');
   res.json({
     user: {
       id: user._id,
@@ -166,6 +167,7 @@ router.get('/me', authenticate, async (req, res) => {
       name: user.name,
       role: user.role,
       organizationId: user.organizationId,
+      isPlatformAdmin: isPlatformAdminEmail(user.email),
     },
     organization: org,
   });
