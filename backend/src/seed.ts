@@ -28,6 +28,7 @@ async function seed() {
     features: {
       maxRegions: 100,
       maxReports: 200,
+      maxAoiAreaHa: 25_000,
       geeAnalysis: true,
       aiReports: true,
       exportPdf: true,

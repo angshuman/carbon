@@ -222,7 +222,8 @@ router.get(
       _id: import('mongoose').Types.ObjectId;
     };
 
-    // Cache classified map for review UX
+    // Prefer cached map. Do not block review page load on slow GEE imagery —
+    // race a short timeout so the analyst UI always returns quickly.
     if (!calc.reviewMap?.classifiedMapBase64 && region?.geometry) {
       try {
         const centroidCoords = polygonCentroid(region.geometry);
@@ -230,27 +231,45 @@ router.get(
           ? { lng: centroidCoords[0], lat: centroidCoords[1] }
           : null;
         const bbox = geometryBbox(region.geometry);
-        const imagery = await fetchAoiImagery({
-          geometry: region.geometry,
-          centroid,
-          bbox,
-          regionName: region.name,
-        });
-        calc.reviewMap = {
-          classifiedMapBase64: imagery.classifiedMapBase64,
-          classifiedMapUrl: imagery.classifiedMapUrl,
-          satelliteThumbBase64: imagery.satelliteThumbBase64,
-          landCoverLegend: imagery.landCoverLegend,
-          fetchedAt: new Date().toISOString(),
-        };
-        await calc.save();
+        const imagery = await Promise.race([
+          fetchAoiImagery({
+            geometry: region.geometry,
+            centroid,
+            bbox,
+            regionName: region.name,
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+        ]);
+        if (imagery) {
+          calc.reviewMap = {
+            classifiedMapBase64: imagery.classifiedMapBase64,
+            classifiedMapUrl: imagery.classifiedMapUrl,
+            satelliteThumbBase64: imagery.satelliteThumbBase64,
+            landCoverLegend: imagery.landCoverLegend,
+            fetchedAt: new Date().toISOString(),
+          };
+          await calc.save();
+        }
       } catch (err) {
         console.warn('Review map fetch failed:', err);
       }
     }
 
+    // Avoid serializing huge reasoning run entries on every review load
+    const calcJson = calc.toObject() as unknown as Record<string, unknown>;
+    if (Array.isArray(calcJson.reasoningRuns)) {
+      calcJson.reasoningRuns = (calcJson.reasoningRuns as Array<Record<string, unknown>>).map(
+        (run) => ({
+          ...run,
+          entries: Array.isArray(run.entries)
+            ? (run.entries as unknown[]).slice(-40)
+            : run.entries,
+        })
+      );
+    }
+
     res.json({
-      calculation: calc,
+      calculation: calcJson,
       review: {
         status: calc.reviewStatus || 'pending_review',
         canEdit: calc.reviewStatus !== 'approved',

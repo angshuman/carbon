@@ -20,13 +20,14 @@ export default function ReforestationListPage() {
     <AppShell>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <Link href="/hub" className="text-sm text-brand-700">
-            ← Products
+          <Link href="/regions" className="text-sm text-brand-700">
+            ← All sites
           </Link>
           <h1 className="text-2xl font-bold mt-1">Reforestation projects</h1>
           <p className="text-sm text-slate-500">
             Design planting on plantable land: coverage, tree counts, species, max
-            stocking, carbon projection, and a phased work plan.
+            stocking, carbon projection, and a phased work plan. Also listed under
+            Sites / Analyses / Reports.
           </p>
         </div>
         <Link

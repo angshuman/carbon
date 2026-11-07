@@ -1,20 +1,32 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
 import { api, Region, TreeSpecies } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import type { DrawnGeometry } from '@/components/MapDraw';
+import {
+  formatAreaHa,
+  maxAoiAreaHaFromOrg,
+  polygonAreaHa,
+} from '@/lib/geo';
 
 const MapDraw = dynamic(() => import('@/components/MapDraw'), { ssr: false });
 
 export default function NewReforestationPage() {
   const router = useRouter();
+  const { organization } = useAuth();
+  const maxAreaHa = useMemo(
+    () => maxAoiAreaHaFromOrg(organization),
+    [organization]
+  );
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [geometry, setGeometry] = useState<DrawnGeometry | null>(null);
+  const [areaOk, setAreaOk] = useState(true);
   const [regions, setRegions] = useState<Region[]>([]);
   const [regionId, setRegionId] = useState('');
   const [species, setSpecies] = useState<TreeSpecies[]>([]);
@@ -62,6 +74,11 @@ export default function NewReforestationPage() {
         project = res.project;
       } else {
         if (!geometry) throw new Error('Draw a polygon on the map');
+        if (!areaOk || polygonAreaHa(geometry) > maxAreaHa) {
+          throw new Error(
+            `AOI exceeds the max area of ${formatAreaHa(maxAreaHa)}. Draw a smaller region.`
+          );
+        }
         const res = await api.createReforestationProject({
           name,
           description,
@@ -85,6 +102,11 @@ export default function NewReforestationPage() {
         ← Projects
       </Link>
       <h1 className="text-2xl font-bold mt-1 mb-4">New reforestation project</h1>
+      <p className="text-sm text-slate-500 mb-4">
+        Max AOI for your plan:{' '}
+        <strong className="text-slate-700">{formatAreaHa(maxAreaHa)}</strong>
+        {' '}(~{(maxAreaHa / 100).toFixed(0)} km²).
+      </p>
 
       <form onSubmit={onSubmit} className="space-y-5 max-w-3xl">
         <label className="block text-sm">
@@ -130,7 +152,30 @@ export default function NewReforestationPage() {
         </div>
 
         {mode === 'draw' ? (
-          <MapDraw center={[15, 80]} zoom={4} onGeometryChange={setGeometry} />
+          <div>
+            <p className="text-sm text-slate-500 mb-2">
+              Search for a place or region to frame the map, then draw the planting
+              AOI with polygon or rectangle tools.
+            </p>
+            <MapDraw
+              center={[15, 80]}
+              zoom={4}
+              maxAreaHa={maxAreaHa}
+              onGeometryChange={setGeometry}
+              onAreaStatus={(s) => setAreaOk(s.ok)}
+              onPlaceSelect={(place) => {
+                if (!name.trim()) {
+                  setName(place.displayName.slice(0, 80));
+                }
+              }}
+            />
+            {geometry && (
+              <p className="mt-2 text-xs text-emerald-700">
+                Geometry captured ({geometry.type}) ·{' '}
+                {formatAreaHa(polygonAreaHa(geometry))}
+              </p>
+            )}
+          </div>
         ) : (
           <select
             value={regionId}

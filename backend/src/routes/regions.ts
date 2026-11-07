@@ -7,6 +7,11 @@ import { requireValidLicense } from '../middleware/license';
 import { AppError, NotFoundError } from '../utils/errors';
 import { polygonAreaHa, polygonCentroid, squareAroundPoint } from '../utils/geo';
 import { geocodeSearch } from '../services/geocode';
+import {
+  assertAoiAreaAllowed,
+  maxAoiAreaHaForOrg,
+  maxHalfSideKmForAreaHa,
+} from '../config/aoiLimits';
 
 const router = Router();
 router.use(authenticate);
@@ -26,7 +31,8 @@ const createSchema = z.object({
     .object({
       lat: z.number().min(-90).max(90),
       lng: z.number().min(-180).max(180),
-      halfSideKm: z.number().positive().max(100).optional(),
+      /** Max enforced against plan AOI area limit (not a free 100 km half-side) */
+      halfSideKm: z.number().positive().max(50).optional(),
     })
     .optional(),
   source: z
@@ -103,19 +109,27 @@ router.post(
       );
     }
 
+    const maxHa = maxAoiAreaHaForOrg(org);
+    const maxHalfKm = maxHalfSideKmForAreaHa(maxHa);
+
     let geometry = body.geometry;
     if (!geometry && body.center) {
-      geometry = squareAroundPoint(
-        body.center.lng,
-        body.center.lat,
-        body.center.halfSideKm ?? 1
-      );
+      const half = body.center.halfSideKm ?? 1;
+      if (half > maxHalfKm) {
+        throw new AppError(
+          `Buffer half-side ${half} km exceeds plan max (~${maxHalfKm} km for ${maxHa.toLocaleString()} ha).`,
+          400,
+          'AOI_TOO_LARGE'
+        );
+      }
+      geometry = squareAroundPoint(body.center.lng, body.center.lat, half);
     }
     if (!geometry) {
       throw new AppError('Provide geometry (GeoJSON) or center lat/lng', 400);
     }
 
     const areaHa = polygonAreaHa(geometry);
+    assertAoiAreaAllowed(areaHa, org);
     const centroid = polygonCentroid(geometry);
     const center = centroid
       ? { type: 'Point' as const, coordinates: centroid }
@@ -173,8 +187,11 @@ router.patch(
     if (body.tags !== undefined) region.tags = body.tags;
     if (body.metadata !== undefined) region.metadata = body.metadata;
     if (body.geometry) {
+      const org = await Organization.findById(req.user!.organizationId);
+      const areaHa = polygonAreaHa(body.geometry);
+      assertAoiAreaAllowed(areaHa, org);
       region.geometry = body.geometry;
-      region.areaHa = polygonAreaHa(body.geometry);
+      region.areaHa = areaHa;
       const c = polygonCentroid(body.geometry);
       if (c) region.center = { type: 'Point', coordinates: c };
     }
@@ -217,7 +234,20 @@ router.post(
       })
       .parse(req.body);
 
+    const org = await Organization.findById(req.user!.organizationId);
+    if (!org) throw new NotFoundError('Organization not found');
+
+    const count = await Region.countDocuments({ organizationId: org._id });
+    if (!org.freeUsage && count >= org.features.maxRegions) {
+      throw new AppError(
+        `Region limit reached (${org.features.maxRegions}). Upgrade license.`,
+        402,
+        'REGION_LIMIT'
+      );
+    }
+
     const areaHa = polygonAreaHa(body.geometry);
+    assertAoiAreaAllowed(areaHa, org);
     const centroid = polygonCentroid(body.geometry);
 
     const region = await Region.create({

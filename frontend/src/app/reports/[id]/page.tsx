@@ -4,8 +4,11 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { BarChart, LineChart, PieChart } from '@/components/charts';
+import { LiveAgentLog } from '@/components/LiveAgentLog';
 import { useAuth } from '@/lib/auth';
-import { api, Report, ReasoningRun } from '@/lib/api';
+import { api, Report, ReasoningLogEntry, ReasoningRun } from '@/lib/api';
+import { postSse } from '@/lib/sse';
 
 /** Structured package returned with client-grade reports */
 interface ReportPackage {
@@ -26,6 +29,10 @@ interface ReportPackage {
     bbox: { west: number; south: number; east: number; north: number } | null;
     vertices: Array<{ order: number; lat: number; lng: number }>;
     geoJson?: unknown;
+    locationLabel?: string;
+    locationSubtitle?: string;
+    locationConfidence?: string;
+    locationSource?: string;
   };
   imagery: {
     overviewMapUrl?: string;
@@ -102,14 +109,21 @@ interface ReportPackage {
     areaPie: {
       slices?: Array<{ label: string; value: number; color: string }>;
       title: string;
+      unit?: string;
     };
     carbonBars: {
       bars?: Array<{ label: string; value: number; color: string; low?: number; high?: number }>;
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
     };
     cumulativeProjection: {
       series?: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
     };
   };
   caveats: string[];
@@ -132,6 +146,9 @@ export default function ReportDetailPage() {
   const [error, setError] = useState('');
   const [showReasoning, setShowReasoning] = useState(true);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [liveLogs, setLiveLogs] = useState<ReasoningLogEntry[]>([]);
+  const [liveStatus, setLiveStatus] = useState('');
+  const [regenerating, setRegenerating] = useState(false);
 
   useEffect(() => {
     api.getReport(id).then((d) => {
@@ -175,17 +192,37 @@ export default function ReportDetailPage() {
 
   async function regenerate() {
     setBusy(true);
+    setRegenerating(true);
     setError('');
+    setLiveLogs([]);
+    setLiveStatus('Regenerating report…');
+    setShowReasoning(true);
     try {
-      const { report: updated } = await api.updateReport(id, { regenerateAi: true });
-      setReport(updated as ReportWithPackage);
-      setTitle(updated.title);
-      setSummary(updated.summary);
-      setBody(updated.bodyMarkdown);
+      await postSse(`/reports/${id}/regenerate-stream`, {}, {
+        onStatus: (d) => setLiveStatus(d.message || 'Agent working…'),
+        onLog: (entry) => {
+          setLiveLogs((prev) => [...prev, entry]);
+          setLiveStatus(`${entry.phase} · ${entry.level}`);
+        },
+        onComplete: async () => {
+          setLiveStatus('Report ready');
+          const d = await api.getReport(id);
+          const r = d.report as ReportWithPackage;
+          setReport(r);
+          setTitle(r.title);
+          setSummary(r.summary);
+          setBody(r.bodyMarkdown);
+          const runs = r.reasoningRuns || [];
+          if (runs.length) setSelectedRunId(runs[runs.length - 1].runId);
+        },
+        onError: (d) => setError(d.error || 'Regenerate failed'),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Regenerate failed');
+      setLiveStatus('Failed');
     } finally {
       setBusy(false);
+      setRegenerating(false);
     }
   }
 
@@ -221,6 +258,11 @@ export default function ReportDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3 mt-1 mb-6">
         <div>
           <h1 className="text-2xl font-bold">{report.title}</h1>
+          {(pkg?.site?.locationSubtitle || pkg?.site?.locationLabel) && (
+            <p className="text-sm text-brand-800 font-medium mt-0.5">
+              {pkg.site.locationSubtitle || pkg.site.locationLabel}
+            </p>
+          )}
           <p className="text-sm text-slate-500">
             Version {report.currentVersion} · {report.status}
             {pkg?.documentControl?.screeningLevel ? ' · Screening-level' : ''}
@@ -238,7 +280,7 @@ export default function ReportDetailPage() {
             disabled={busy}
             className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm"
           >
-            Regenerate full package
+            {regenerating ? 'Regenerating…' : 'Regenerate full package'}
           </button>
           {canPdf ? (
             <button
@@ -260,6 +302,17 @@ export default function ReportDetailPage() {
 
       {error && (
         <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+      )}
+
+      {(regenerating || liveLogs.length > 0) && (
+        <div className="mb-6">
+          <LiveAgentLog
+            entries={liveLogs}
+            live={regenerating}
+            status={liveStatus}
+            title="carbon-report-agent · regenerate"
+          />
+        </div>
       )}
 
       {editing ? (
@@ -417,6 +470,13 @@ export default function ReportDetailPage() {
               <h2 className="font-semibold text-lg">1. Site identity & coordinates</h2>
               <div className="grid sm:grid-cols-2 gap-2 text-sm">
                 <KV k="Name" v={pkg.site.name} />
+                {pkg.site.locationLabel && (
+                  <KV k="Approximate area" v={pkg.site.locationLabel} />
+                )}
+                {pkg.site.locationSubtitle &&
+                  pkg.site.locationSubtitle !== pkg.site.locationLabel && (
+                    <KV k="Location detail" v={pkg.site.locationSubtitle} />
+                  )}
                 <KV k="Land type" v={pkg.site.landType} />
                 <KV k="Source" v={pkg.site.source} />
                 <KV
@@ -616,6 +676,7 @@ export default function ReportDetailPage() {
                 <PieChart
                   title={pkg.charts.areaPie.title}
                   slices={pkg.charts.areaPie.slices || []}
+                  unit={pkg.charts.areaPie.unit || 'ha'}
                 />
               </div>
             </section>
@@ -659,10 +720,36 @@ export default function ReportDetailPage() {
               <BarChart
                 title={pkg.charts.carbonBars.title}
                 bars={pkg.charts.carbonBars.bars || []}
+                unit={pkg.charts.carbonBars.unit || 't CO₂e/yr'}
+                xAxis={
+                  pkg.charts.carbonBars.xAxis || { label: 'Land subtype' }
+                }
+                yAxis={
+                  pkg.charts.carbonBars.yAxis || {
+                    label: 'Annual sequestration',
+                    unit: 't CO₂e/yr',
+                    min: 0,
+                  }
+                }
               />
               <LineChart
                 title={pkg.charts.cumulativeProjection.title}
                 series={pkg.charts.cumulativeProjection.series || []}
+                unit={pkg.charts.cumulativeProjection.unit || 't CO₂e'}
+                xAxis={
+                  pkg.charts.cumulativeProjection.xAxis || {
+                    label: 'Year',
+                    unit: 'yr',
+                    min: 0,
+                  }
+                }
+                yAxis={
+                  pkg.charts.cumulativeProjection.yAxis || {
+                    label: 'Cumulative sequestration',
+                    unit: 't CO₂e',
+                    min: 0,
+                  }
+                }
               />
             </section>
           )}
@@ -920,114 +1007,4 @@ function AoiSketch({
   );
 }
 
-function PieChart({
-  title,
-  slices,
-}: {
-  title: string;
-  slices: Array<{ label: string; value: number; color: string }>;
-}) {
-  const total = slices.reduce((s, x) => s + x.value, 0) || 1;
-  let angle = -90;
-  const r = 80;
-  const cx = 100;
-  const cy = 100;
-  const paths = slices.map((sl) => {
-    const sweep = (sl.value / total) * 360;
-    const start = angle;
-    angle += sweep;
-    const large = sweep > 180 ? 1 : 0;
-    const rad = (d: number) => (d * Math.PI) / 180;
-    const x1 = cx + r * Math.cos(rad(start));
-    const y1 = cy + r * Math.sin(rad(start));
-    const x2 = cx + r * Math.cos(rad(start + sweep));
-    const y2 = cy + r * Math.sin(rad(start + sweep));
-    return {
-      ...sl,
-      d: `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`,
-    };
-  });
 
-  return (
-    <div>
-      <div className="text-sm font-medium mb-2">{title}</div>
-      <svg viewBox="0 0 200 200" className="w-48 h-48 mx-auto">
-        {paths.map((p) => (
-          <path key={p.label} d={p.d} fill={p.color} />
-        ))}
-      </svg>
-      <ul className="text-xs space-y-1 mt-2">
-        {slices.map((s) => (
-          <li key={s.label} className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />
-            {s.label}: {s.value.toFixed(2)} ha ({((s.value / total) * 100).toFixed(1)}%)
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function BarChart({
-  title,
-  bars,
-}: {
-  title: string;
-  bars: Array<{ label: string; value: number; color: string; low?: number; high?: number }>;
-}) {
-  const max = Math.max(...bars.map((b) => b.high ?? b.value), 1);
-  return (
-    <div>
-      <div className="text-sm font-medium mb-3">{title}</div>
-      <div className="flex items-end gap-3 h-40 border-b border-slate-200 px-2">
-        {bars.map((b) => (
-          <div key={b.label} className="flex-1 flex flex-col items-center justify-end h-full">
-            <div className="text-[10px] text-slate-500 mb-1">{b.value.toFixed(1)}</div>
-            <div
-              className="w-full max-w-[48px] rounded-t"
-              style={{
-                height: `${(b.value / max) * 100}%`,
-                background: b.color,
-                minHeight: 4,
-              }}
-              title={`${b.low ?? ''}–${b.high ?? ''}`}
-            />
-            <div className="text-[10px] text-slate-600 mt-1 text-center leading-tight">
-              {b.label.slice(0, 12)}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function LineChart({
-  title,
-  series,
-}: {
-  title: string;
-  series: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
-}) {
-  if (series.length < 2) return null;
-  const w = 480;
-  const h = 160;
-  const maxX = Math.max(...series.map((s) => s.x), 1);
-  const maxY = Math.max(...series.map((s) => s.yHigh ?? s.y), 1) * 1.05;
-  const pts = series
-    .map((s) => {
-      const x = (s.x / maxX) * w;
-      const y = h - (s.y / maxY) * h;
-      return `${x},${y}`;
-    })
-    .join(' ');
-
-  return (
-    <div>
-      <div className="text-sm font-medium mb-2">{title}</div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full max-w-xl border border-slate-100 rounded bg-slate-50">
-        <polyline fill="none" stroke="#047857" strokeWidth="2" points={pts} />
-      </svg>
-    </div>
-  );
-}

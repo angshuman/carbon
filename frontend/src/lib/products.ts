@@ -1,0 +1,108 @@
+/**
+ * Product-type registry — single source of truth for multi-product UX.
+ *
+ * To add a new product type:
+ *  1. Extend ProductId and add an entry to PRODUCTS below
+ *  2. Add fetch + map adapters in lib/unifiedCatalog.ts
+ *  3. Keep type-specific create/detail routes; list tabs auto-aggregate
+ *
+ * List pages (dashboard, sites, analyses, reports) iterate this catalog.
+ */
+
+export type ProductId = 'ground_analysis' | 'reforestation';
+
+export interface ProductDefinition {
+  id: ProductId;
+  /** Full name */
+  label: string;
+  /** Badge short name */
+  shortLabel: string;
+  description: string;
+  /** Tailwind-friendly classes for badges */
+  badgeClass: string;
+  accentClass: string;
+  /** Primary “create” entry */
+  createHref: string;
+  createLabel: string;
+  /** Unified list tabs (shared across products) */
+  siteListHref?: string;
+  analysisListHref?: string;
+  reportListHref?: string;
+}
+
+export const PRODUCTS: ProductDefinition[] = [
+  {
+    id: 'ground_analysis',
+    label: 'Ground / land carbon',
+    shortLabel: 'Ground carbon',
+    description:
+      'Detect land cover, estimate current sequestration, review, and generate client reports.',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-200',
+    accentClass: 'text-brand-700',
+    createHref: '/regions/new',
+    createLabel: 'New ground AOI',
+    siteListHref: '/regions',
+    analysisListHref: '/calculations',
+    reportListHref: '/reports',
+  },
+  {
+    id: 'reforestation',
+    label: 'Reforestation / planting',
+    shortLabel: 'Reforestation',
+    description:
+      'Plantable capacity, species plan, growth×survival carbon, and planting reports.',
+    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+    accentClass: 'text-emerald-700',
+    createHref: '/reforestation/new',
+    createLabel: 'New reforestation project',
+    siteListHref: '/reforestation',
+    analysisListHref: '/reforestation',
+    reportListHref: '/reports',
+  },
+];
+
+export function productById(id: string): ProductDefinition | undefined {
+  return PRODUCTS.find((p) => p.id === id);
+}
+
+export function productBadgeClass(id: string): string {
+  return productById(id)?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200';
+}
+
+/** Unified row for Sites tab */
+export type UnifiedSite = {
+  id: string;
+  productId: ProductId;
+  name: string;
+  subtitle?: string;
+  areaHa?: number;
+  status?: string;
+  href: string;
+  updatedAt?: string;
+};
+
+/** Unified row for Analyses tab */
+export type UnifiedAnalysis = {
+  id: string;
+  productId: ProductId;
+  title: string;
+  subtitle?: string;
+  status: string;
+  metricLabel?: string;
+  metricValue?: string;
+  href: string;
+  updatedAt?: string;
+};
+
+/** Unified row for Reports tab */
+export type UnifiedReport = {
+  id: string;
+  productId: ProductId;
+  title: string;
+  summary?: string;
+  status: string;
+  href: string;
+  updatedAt?: string;
+  /** For ground: calculation id used to regenerate; reforest: project id */
+  sourceId?: string;
+};

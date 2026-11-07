@@ -4,6 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import {
+  HorizontalBarChart,
+  LineChart,
+  PieChart,
+} from '@/components/charts';
 import { LiveAgentLog } from '@/components/LiveAgentLog';
 import { useAuth } from '@/lib/auth';
 import {
@@ -36,6 +41,10 @@ interface ReforestPkg {
       north: number;
     } | null;
     vertices: Array<{ order: number; lat: number; lng: number }>;
+    locationLabel?: string;
+    locationSubtitle?: string;
+    locationConfidence?: string;
+    locationSource?: string;
   };
   imagery?: {
     overviewMapUrl?: string;
@@ -161,22 +170,35 @@ interface ReforestPkg {
   charts?: {
     landClassPie?: {
       title: string;
+      unit?: string;
       slices?: Array<{ label: string; value: number; color: string }>;
     };
     plantableBars?: {
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       bars?: Array<{ label: string; value: number; color: string }>;
     };
     speciesScores?: {
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       bars?: Array<{ label: string; value: number; color: string }>;
     };
     annualProjection?: {
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       series?: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
     };
     cumulativeProjection?: {
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       series?: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
     };
   };
@@ -567,6 +589,16 @@ export default function ReforestationDetailPage() {
             <h2 className="font-semibold text-lg">1. Site identity & coordinates</h2>
             <div className="grid sm:grid-cols-2 gap-2 text-sm">
               <KV k="Name" v={project.name} />
+              {pkg?.site?.locationLabel && (
+                <KV k="Approximate area" v={pkg.site.locationLabel} />
+              )}
+              {pkg?.site?.locationSubtitle &&
+                pkg.site.locationSubtitle !== pkg.site.locationLabel && (
+                  <KV
+                    k="Location detail"
+                    v={pkg.site.locationSubtitle}
+                  />
+                )}
               <KV
                 k="Climate zone"
                 v={String(
@@ -705,6 +737,7 @@ export default function ReforestationDetailPage() {
               </div>
               <PieChart
                 title="AOI land-cover mix"
+                unit="ha"
                 slices={landClasses.map((c) => ({
                   label: c.label,
                   value: c.areaHa,
@@ -919,8 +952,16 @@ export default function ReforestationDetailPage() {
                     </tbody>
                   </table>
                 </div>
-                <BarChart
+                <HorizontalBarChart
                   title="Species fit scores"
+                  unit="score (0–100)"
+                  xAxis={{
+                    label: 'Fit score',
+                    unit: 'score',
+                    min: 0,
+                    max: 100,
+                  }}
+                  yAxis={{ label: 'Species' }}
                   bars={speciesAnalysis.candidates.slice(0, 5).map((c, i) => ({
                     label: c.name.split(' ')[0],
                     value: c.score,
@@ -1034,6 +1075,24 @@ export default function ReforestationDetailPage() {
                     pkg?.charts?.cumulativeProjection?.title ||
                     'Cumulative t CO₂e (growth × survival)'
                   }
+                  unit={
+                    pkg?.charts?.cumulativeProjection?.unit || 't CO₂e'
+                  }
+                  xAxis={
+                    pkg?.charts?.cumulativeProjection?.xAxis || {
+                      label: 'Year',
+                      unit: 'yr',
+                      min: 0,
+                      max: carbon.horizonYears,
+                    }
+                  }
+                  yAxis={
+                    pkg?.charts?.cumulativeProjection?.yAxis || {
+                      label: 'Cumulative sequestration',
+                      unit: 't CO₂e',
+                      min: 0,
+                    }
+                  }
                   series={
                     pkg?.charts?.cumulativeProjection?.series ||
                     (carbon.yearly || []).map((y) => ({
@@ -1049,6 +1108,24 @@ export default function ReforestationDetailPage() {
                   title={
                     pkg?.charts?.annualProjection?.title ||
                     'Annual t CO₂e / yr (growth × survival)'
+                  }
+                  unit={
+                    pkg?.charts?.annualProjection?.unit || 't CO₂e/yr'
+                  }
+                  xAxis={
+                    pkg?.charts?.annualProjection?.xAxis || {
+                      label: 'Year',
+                      unit: 'yr',
+                      min: 0,
+                      max: carbon.horizonYears,
+                    }
+                  }
+                  yAxis={
+                    pkg?.charts?.annualProjection?.yAxis || {
+                      label: 'Annual sequestration',
+                      unit: 't CO₂e/yr',
+                      min: 0,
+                    }
                   }
                   series={
                     pkg?.charts?.annualProjection?.series ||
@@ -1285,171 +1362,4 @@ function Stat({
   );
 }
 
-function PieChart({
-  title,
-  slices,
-}: {
-  title: string;
-  slices: Array<{ label: string; value: number; color: string }>;
-}) {
-  const total = slices.reduce((s, x) => s + x.value, 0) || 1;
-  let acc = 0;
-  const grad = slices
-    .map((sl) => {
-      const start = (acc / total) * 360;
-      acc += sl.value;
-      const end = (acc / total) * 360;
-      return `${sl.color} ${start}deg ${end}deg`;
-    })
-    .join(', ');
 
-  return (
-    <div>
-      <div className="text-sm font-medium mb-2">{title}</div>
-      <div className="flex items-center gap-4">
-        <div
-          className="w-36 h-36 rounded-full shrink-0 border border-slate-100"
-          style={{ background: `conic-gradient(${grad})` }}
-        />
-        <ul className="text-xs space-y-1">
-          {slices.map((sl) => (
-            <li key={sl.label} className="flex items-center gap-1.5">
-              <span
-                className="w-2.5 h-2.5 rounded-sm"
-                style={{ background: sl.color }}
-              />
-              {sl.label}{' '}
-              <span className="text-slate-400">
-                {sl.value.toFixed(1)} ha (
-                {((sl.value / total) * 100).toFixed(0)}%)
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function BarChart({
-  title,
-  bars,
-}: {
-  title: string;
-  bars: Array<{ label: string; value: number; color: string }>;
-}) {
-  const max = Math.max(...bars.map((b) => b.value), 1);
-  return (
-    <div>
-      <div className="text-sm font-medium mb-2">{title}</div>
-      <div className="space-y-2">
-        {bars.map((b) => (
-          <div key={b.label} className="flex items-center gap-2 text-xs">
-            <div className="w-20 truncate text-slate-600" title={b.label}>
-              {b.label}
-            </div>
-            <div className="flex-1 h-4 bg-slate-100 rounded overflow-hidden">
-              <div
-                className="h-full rounded"
-                style={{
-                  width: `${(b.value / max) * 100}%`,
-                  background: b.color,
-                }}
-              />
-            </div>
-            <div className="w-10 text-right font-medium">{b.value}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function LineChart({
-  title,
-  series,
-  color = '#059669',
-}: {
-  title: string;
-  series: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
-  color?: string;
-}) {
-  if (!series.length) return null;
-  const maxY = Math.max(...series.map((p) => p.yHigh ?? p.y), 1);
-  const maxX = Math.max(...series.map((p) => p.x), 1);
-  const w = 400;
-  const h = 140;
-  const padL = 36;
-  const padR = 12;
-  const padT = 12;
-  const padB = 24;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-
-  const toX = (x: number) => padL + (x / maxX) * plotW;
-  const toY = (y: number) => padT + plotH - (y / maxY) * plotH;
-
-  const pts = series.map((p) => `${toX(p.x)},${toY(p.y)}`).join(' ');
-
-  // Uncertainty band path
-  let band: string | null = null;
-  if (series.some((p) => p.yLow != null)) {
-    const top = series.map((p) => `${toX(p.x)},${toY(p.yHigh ?? p.y)}`).join(' ');
-    const bot = [...series]
-      .reverse()
-      .map((p) => `${toX(p.x)},${toY(p.yLow ?? p.y)}`)
-      .join(' ');
-    band = `${top} ${bot}`;
-  }
-
-  return (
-    <div>
-      <div className="text-sm font-medium mb-2">{title}</div>
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-40 border border-slate-100 rounded-lg bg-slate-50"
-      >
-        {/* axes */}
-        <line
-          x1={padL}
-          y1={padT}
-          x2={padL}
-          y2={padT + plotH}
-          stroke="#cbd5e1"
-        />
-        <line
-          x1={padL}
-          y1={padT + plotH}
-          x2={padL + plotW}
-          y2={padT + plotH}
-          stroke="#cbd5e1"
-        />
-        {band && (
-          <polygon points={band} fill={color} opacity={0.15} />
-        )}
-        <polyline fill="none" stroke={color} strokeWidth="2" points={pts} />
-        <text
-          x={padL + plotW / 2}
-          y={h - 4}
-          textAnchor="middle"
-          className="fill-slate-400"
-          fontSize="9"
-        >
-          Year
-        </text>
-        <text
-          x={4}
-          y={padT + 8}
-          className="fill-slate-400"
-          fontSize="8"
-        >
-          {maxY >= 1000 ? `${(maxY / 1000).toFixed(1)}k` : maxY.toFixed(0)}
-        </text>
-      </svg>
-      <div className="text-xs text-slate-500 mt-1">
-        End (yr {series[series.length - 1]?.x}):{' '}
-        {series[series.length - 1]?.y.toFixed(1)}
-      </div>
-    </div>
-  );
-}

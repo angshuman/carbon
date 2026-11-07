@@ -4,6 +4,12 @@ import type { ReforestationRequirements } from './requirementsAgent';
 import type { PlantingActionPlan } from './actionAgent';
 import { AgentTrace, type ReasoningRun, type TraceListener } from '../agentTrace';
 import { fetchAoiImagery } from '../reportImagery';
+import {
+  composeReportSummary,
+  composeReportTitle,
+  resolveAreaIdentity,
+  type AreaIdentity,
+} from '../areaIdentity';
 import { geometryBbox, polygonCentroid } from '../../utils/geo';
 import { C_TO_CO2E } from '../../models/Calculation';
 
@@ -27,6 +33,10 @@ export interface ReforestationReportPackage {
     centroid: { lat: number; lng: number } | null;
     bbox: { west: number; south: number; east: number; north: number } | null;
     vertices: Array<{ order: number; lat: number; lng: number }>;
+    locationLabel?: string;
+    locationSubtitle?: string;
+    locationConfidence?: 'high' | 'medium' | 'low';
+    locationSource?: string;
   };
   imagery: {
     overviewMapUrl?: string;
@@ -94,16 +104,23 @@ export interface ReforestationReportPackage {
     landClassPie: {
       type: 'pie';
       title: string;
+      unit?: string;
       slices: Array<{ label: string; value: number; color: string }>;
     };
     plantableBars: {
       type: 'bar';
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       bars: Array<{ label: string; value: number; color: string }>;
     };
     speciesScores: {
       type: 'bar';
       title: string;
+      unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       bars: Array<{ label: string; value: number; color: string }>;
     };
     /** Yearly sequestration (t CO₂e/yr) from growth × survival model */
@@ -111,6 +128,8 @@ export interface ReforestationReportPackage {
       type: 'line';
       title: string;
       unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       series: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
     };
     /** Cumulative t CO₂e over horizon */
@@ -118,6 +137,8 @@ export interface ReforestationReportPackage {
       type: 'line';
       title: string;
       unit?: string;
+      xAxis?: { label: string; unit?: string; min?: number; max?: number };
+      yAxis?: { label: string; unit?: string; min?: number; max?: number };
       series: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
     };
   };
@@ -205,6 +226,28 @@ export async function generateReforestationReport(input: {
       }
     );
 
+    const areaIdentity = await trace.step(
+      'area_identity',
+      'Resolve approximate place name for report subtitle',
+      async () => {
+        const id = await resolveAreaIdentity({
+          name: project.name,
+          lat: centroid?.lat,
+          lng: centroid?.lng,
+          areaHa: req.aoi.areaHa,
+          landType: req.siteSuitability.primaryCover,
+          coverHint: req.siteSuitability.primaryCover,
+          climateZone: String(req.climateZone),
+        });
+        trace.observe('Area identity', {
+          shortLabel: id.shortLabel,
+          source: id.source,
+          confidence: id.confidence,
+        });
+        return id;
+      }
+    );
+
     const pkg = await trace.step('package', 'Build structured client report package', async () => {
       return buildPackage({
         org,
@@ -215,11 +258,12 @@ export async function generateReforestationReport(input: {
         centroid,
         bbox,
         vertices,
+        areaIdentity,
       });
     });
 
-    const title = `Reforestation Plan Report — ${project.name}`;
-    const summary = plan.summary;
+    const title = composeReportTitle('reforestation', project.name, areaIdentity);
+    const summary = composeReportSummary(areaIdentity, plan.summary || '');
     const bodyMarkdown = buildMarkdown(org.name, project, req, plan, pkg);
 
     await trace.step('verify', 'Verify package completeness', async () => {
@@ -266,8 +310,9 @@ function buildPackage(input: {
   centroid: { lat: number; lng: number } | null;
   bbox: { west: number; south: number; east: number; north: number } | null;
   vertices: Array<{ order: number; lat: number; lng: number }>;
+  areaIdentity?: AreaIdentity;
 }): ReforestationReportPackage {
-  const { org, project, req, plan, imagery } = input;
+  const { org, project, req, plan, imagery, areaIdentity } = input;
   const classes = req.siteSuitability.landClassBreakdown || [];
   const sa = req.speciesAnalysis;
 
@@ -414,6 +459,10 @@ function buildPackage(input: {
       centroid: input.centroid,
       bbox: input.bbox,
       vertices: input.vertices,
+      locationLabel: areaIdentity?.shortLabel,
+      locationSubtitle: areaIdentity?.subtitle,
+      locationConfidence: areaIdentity?.confidence,
+      locationSource: areaIdentity?.source,
     },
     imagery: {
       overviewMapUrl: imagery.overviewMapUrl,
@@ -456,7 +505,8 @@ function buildPackage(input: {
     charts: {
       landClassPie: {
         type: 'pie',
-        title: 'AOI land-cover mix (ha)',
+        title: 'AOI land-cover mix',
+        unit: 'ha',
         slices: classes.map((c) => ({
           label: c.label,
           value: c.areaHa,
@@ -465,7 +515,10 @@ function buildPackage(input: {
       },
       plantableBars: {
         type: 'bar',
-        title: 'Plantable ha by land class',
+        title: 'Plantable area by land class',
+        unit: 'ha',
+        xAxis: { label: 'Plantable area', unit: 'ha', min: 0 },
+        yAxis: { label: 'Land class' },
         bars: classes.map((c) => ({
           label: c.label,
           value: c.plantableHa,
@@ -475,6 +528,9 @@ function buildPackage(input: {
       speciesScores: {
         type: 'bar',
         title: 'Species climate/site fit scores',
+        unit: 'score (0–100)',
+        xAxis: { label: 'Fit score', unit: 'score', min: 0, max: 100 },
+        yAxis: { label: 'Species' },
         bars: (sa?.candidates || []).slice(0, 5).map((c, i) => ({
           label: c.name,
           value: c.score,
@@ -485,12 +541,24 @@ function buildPackage(input: {
         type: 'line',
         title: `Annual carbon capture — ${years} yr`,
         unit: 't CO₂e/yr',
+        xAxis: { label: 'Year', unit: 'yr', min: 0, max: years },
+        yAxis: {
+          label: 'Annual sequestration',
+          unit: 't CO₂e/yr',
+          min: 0,
+        },
         series: annualSeries,
       },
       cumulativeProjection: {
         type: 'line',
         title: `Cumulative carbon capture — ${years} yr`,
         unit: 't CO₂e',
+        xAxis: { label: 'Year', unit: 'yr', min: 0, max: years },
+        yAxis: {
+          label: 'Cumulative sequestration',
+          unit: 't CO₂e',
+          min: 0,
+        },
         series: cumulativeSeries,
       },
     },

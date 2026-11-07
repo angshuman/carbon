@@ -104,6 +104,41 @@ export class AgentTrace {
     this.log('action', message, data);
   }
 
+  /**
+   * Codex / Claude Code style: explicit outbound API call.
+   * UI renders these as tool invocations.
+   */
+  apiCall(
+    method: string,
+    target: string,
+    detail?: Record<string, unknown>
+  ): void {
+    this.log('action', `→ ${method.toUpperCase()} ${target}`, {
+      kind: 'api_call',
+      method: method.toUpperCase(),
+      target,
+      ...detail,
+    });
+  }
+
+  /** Data fetch step (DB, GEE, imagery, reverse geocode, etc.) */
+  fetch(label: string, detail?: Record<string, unknown>): void {
+    this.log('action', `Fetch · ${label}`, {
+      kind: 'fetch',
+      label,
+      ...detail,
+    });
+  }
+
+  /** Analysis / computation step */
+  analyze(label: string, detail?: Record<string, unknown>): void {
+    this.log('action', `Analyze · ${label}`, {
+      kind: 'analyze',
+      label,
+      ...detail,
+    });
+  }
+
   observe(message: string, data?: Record<string, unknown>): void {
     this.log('observation', message, data);
   }

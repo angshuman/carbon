@@ -70,17 +70,23 @@ export function buildReforestationPdf(
   }
 
   // ═══ PAGE 1: Cover + KPIs ═══
-  drawCoverHeader(
-    ctx,
-    title,
-    orgName,
-    pkg.documentControl.reportType
-  );
+  const locationSubtitle =
+    pkg.site.locationSubtitle ||
+    pkg.site.locationLabel ||
+    pkg.documentControl.reportType;
+  drawCoverHeader(ctx, title, orgName, locationSubtitle);
   doc.y = 112;
 
   metaLine(
     ctx,
-    `Generated ${formatDate(pkg.generatedAt)}  ·  Climate ${pkg.site.climateZone}  ·  Primary cover ${pkg.site.primaryCover}`
+    [
+      `Generated ${formatDate(pkg.generatedAt)}`,
+      pkg.site.locationLabel ? `Area: ${pkg.site.locationLabel}` : null,
+      `Climate ${pkg.site.climateZone}`,
+      `Primary cover ${pkg.site.primaryCover}`,
+    ]
+      .filter(Boolean)
+      .join('  ·  ')
   );
 
   sectionHead(ctx, 'Executive summary');
@@ -447,18 +453,29 @@ export function buildReforestationPdf(
   ]);
 
   // Cumulative chart
-  ensureSpace(ctx, 200);
+  ensureSpace(ctx, 210);
   drawLineChart(
     ctx,
     {
       title: `Cumulative carbon capture — ${pkg.carbon.horizonYears} yr`,
       unit: 't CO₂e',
+      xAxis: pkg.charts.cumulativeProjection.xAxis || {
+        label: 'Year',
+        unit: 'yr',
+        min: 0,
+        max: pkg.carbon.horizonYears,
+      },
+      yAxis: pkg.charts.cumulativeProjection.yAxis || {
+        label: 'Cumulative sequestration',
+        unit: 't CO₂e',
+        min: 0,
+      },
       series: pkg.charts.cumulativeProjection.series,
     },
     MARGIN,
     doc.y,
     CONTENT_W,
-    145,
+    155,
     '#059669',
     [
       { color: '#059669', label: 'Cumulative mid', kind: 'line' },
@@ -467,18 +484,29 @@ export function buildReforestationPdf(
   );
 
   // Annual chart
-  ensureSpace(ctx, 190);
+  ensureSpace(ctx, 200);
   drawLineChart(
     ctx,
     {
       title: `Annual carbon capture — ${pkg.carbon.horizonYears} yr`,
       unit: 't CO₂e/yr',
+      xAxis: pkg.charts.annualProjection.xAxis || {
+        label: 'Year',
+        unit: 'yr',
+        min: 0,
+        max: pkg.carbon.horizonYears,
+      },
+      yAxis: pkg.charts.annualProjection.yAxis || {
+        label: 'Annual sequestration',
+        unit: 't CO₂e/yr',
+        min: 0,
+      },
       series: pkg.charts.annualProjection.series,
     },
     MARGIN,
     doc.y,
     CONTENT_W,
-    135,
+    150,
     '#2563eb',
     [
       { color: '#2563eb', label: 'Annual mid', kind: 'line' },
@@ -1103,6 +1131,8 @@ function drawLineChart(
   chart: {
     title: string;
     unit?: string;
+    xAxis?: { label: string; unit?: string; min?: number; max?: number };
+    yAxis?: { label: string; unit?: string; min?: number; max?: number };
     series: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
   },
   x: number,
@@ -1125,15 +1155,42 @@ function drawLineChart(
     return;
   }
 
-  // ── Header: title row, then legend row (never side-by-side) ──
+  const xUnit = chart.xAxis?.unit || 'yr';
+  const yUnit = chart.yAxis?.unit || chart.unit || 't CO₂e';
+  const xAxisLabel = chart.xAxis?.label
+    ? `${chart.xAxis.label} (${xUnit})`
+    : `Year (${xUnit})`;
+  const yAxisLabel = chart.yAxis?.label
+    ? `${chart.yAxis.label} (${yUnit})`
+    : yUnit;
+
+  const dataMaxY = Math.max(
+    ...series.map((s) => Math.max(s.yHigh ?? s.y, s.y, s.yLow ?? 0)),
+    0
+  );
+  const dataMaxX = Math.max(...series.map((s) => s.x), 1);
+  const xMin = chart.xAxis?.min ?? 0;
+  const xMax = chart.xAxis?.max ?? dataMaxX;
+  const yMin = chart.yAxis?.min ?? 0;
+  const yMax =
+    chart.yAxis?.max ?? Math.max(dataMaxY * 1.08, 1);
+
+  // ── Header: title + axis range caption ──
   absText(doc, chart.title, x, y, {
     width: w,
     fontSize: 10,
     color: '#0f172a',
     ellipsis: true,
   });
+  absText(
+    doc,
+    `X: ${xAxisLabel} · ${formatAxis(xMin)} – ${formatAxis(xMax)} ${xUnit}   Y: ${yAxisLabel} · ${formatAxis(yMin)} – ${formatAxis(yMax)} ${yUnit}`,
+    x,
+    y + 12,
+    { width: w, fontSize: 6.5, color: '#64748b', ellipsis: true }
+  );
 
-  const legendY = y + 14;
+  const legendY = y + 24;
   let lx = x;
   for (const leg of legend) {
     if (leg.kind === 'band') {
@@ -1157,27 +1214,17 @@ function drawLineChart(
     lx += 120;
   }
 
-  // Unit label on the right of legend row
-  absText(doc, chart.unit || 't CO₂e', x + w - 55, legendY, {
-    width: 55,
-    fontSize: 7,
-    color: '#94a3b8',
-    align: 'right',
-  });
-
-  const plotTop = y + 28;
-  const plotH = h - 52;
-  const plotLeft = x + 42;
-  const plotW = w - 50;
-  const maxX = Math.max(...series.map((s) => s.x), 1);
-  const maxY = Math.max(...series.map((s) => s.yHigh ?? s.y), 1) * 1.08 || 1;
+  const plotTop = y + 38;
+  const plotH = h - 62;
+  const plotLeft = x + 44;
+  const plotW = w - 52;
 
   // Plot background
   doc.rect(plotLeft, plotTop, plotW, plotH).fill('#f8fafc');
 
   const toPx = (pt: { x: number; y: number }) => ({
-    px: plotLeft + (pt.x / maxX) * plotW,
-    py: plotTop + plotH - (pt.y / maxY) * plotH,
+    px: plotLeft + ((pt.x - xMin) / (xMax - xMin || 1)) * plotW,
+    py: plotTop + plotH - ((pt.y - yMin) / (yMax - yMin || 1)) * plotH,
   });
 
   // Grid
@@ -1199,12 +1246,18 @@ function drawLineChart(
     .lineWidth(0.8)
     .stroke();
 
-  // Y labels (absolute, no flow)
+  // Y labels + unit on top of axis
+  absText(doc, yUnit, x, plotTop - 1, {
+    width: 40,
+    align: 'right',
+    fontSize: 6,
+    color: '#94a3b8',
+  });
   for (let i = 0; i <= 4; i++) {
-    const val = (maxY * (4 - i)) / 4;
+    const val = yMin + ((yMax - yMin) * (4 - i)) / 4;
     const py = plotTop + (plotH * i) / 4;
     absText(doc, formatAxis(val), x, py - 3, {
-      width: 38,
+      width: 40,
       align: 'right',
       fontSize: 6.5,
       color: '#64748b',
@@ -1212,15 +1265,11 @@ function drawLineChart(
   }
 
   // X labels
-  const xTicks = [
-    0,
-    Math.round(maxX / 4),
-    Math.round(maxX / 2),
-    Math.round((3 * maxX) / 4),
-    maxX,
-  ];
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) =>
+    Math.round(xMin + (xMax - xMin) * f)
+  );
   for (const t of [...new Set(xTicks)]) {
-    const px = plotLeft + (t / maxX) * plotW;
+    const px = toPx({ x: t, y: yMin }).px;
     absText(doc, String(t), px - 10, plotTop + plotH + 3, {
       width: 20,
       align: 'center',
@@ -1228,11 +1277,11 @@ function drawLineChart(
       color: '#64748b',
     });
   }
-  absText(doc, 'Year', plotLeft + plotW / 2 - 12, plotTop + plotH + 13, {
-    width: 30,
+  absText(doc, xAxisLabel, plotLeft + plotW / 2 - 40, plotTop + plotH + 13, {
+    width: 80,
     align: 'center',
     fontSize: 6.5,
-    color: '#94a3b8',
+    color: '#64748b',
   });
 
   // Uncertainty band
@@ -1261,21 +1310,21 @@ function drawLineChart(
   doc.strokeColor(color).lineWidth(1.6).stroke();
   doc.restore();
 
-  // End value callout
+  // End value callout with unit
   const last = series[series.length - 1];
   const lp = toPx(last);
   doc.circle(lp.px, lp.py, 2.5).fill(color);
-  const label = formatAxis(last.y);
-  const labelX = Math.min(lp.px - 18, plotLeft + plotW - 40);
+  const label = `${formatAxis(last.y)} ${yUnit}`;
+  const labelX = Math.min(lp.px - 28, plotLeft + plotW - 56);
   absText(doc, label, labelX, lp.py - 12, {
-    width: 40,
+    width: 56,
     align: 'center',
-    fontSize: 7,
+    fontSize: 6.5,
     color,
   });
 
   // Pin cursor below chart — never past content bottom (prevents blank page)
-  const endY = plotTop + plotH + 24;
+  const endY = plotTop + plotH + 26;
   doc.x = MARGIN;
   doc.y = Math.min(endY, CONTENT_BOTTOM - 4);
 }

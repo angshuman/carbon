@@ -213,6 +213,10 @@ export default function OrgPage() {
                       <li>
                         {p.features?.maxReports} reports (ground + reforestation)
                       </li>
+                      <li>
+                        {p.features?.maxAoiAreaHa?.toLocaleString() ?? '—'} ha max
+                        AOI
+                      </li>
                       <li>PDF export included</li>
                     </ul>
                     <button

@@ -11,6 +11,7 @@ import { runReportAgent } from '../services/reportAgent';
 import { buildReportPdf } from '../services/reportPdf';
 import type { ReportPackage } from '../services/reportPackage';
 import type { ReasoningRun } from '../services/agentTrace';
+import { initSse, sseLogListener, sseSend, sseEnd } from '../utils/sse';
 
 const router = Router();
 router.use(authenticate);
@@ -101,7 +102,167 @@ router.get('/:id/reasoning/:runId', async (req, res) => {
   res.json({ run });
 });
 
-/** Generate a new report from a completed calculation (agent pipeline) */
+async function loadReportGenerationContext(
+  user: { id: string; organizationId: string },
+  body: {
+    calculationId: string;
+    title?: string;
+    useAi?: boolean;
+    tags?: string[];
+  }
+) {
+  const org = await Organization.findById(user.organizationId);
+  if (!org) throw new NotFoundError('Organization not found');
+
+  const { assertCanCreateReport } = await import('../services/usage');
+  await assertCanCreateReport(org);
+
+  if (body.useAi !== false && !org.freeUsage && !org.features.aiReports) {
+    throw new AppError('AI reports not enabled on this license', 402);
+  }
+
+  const calculation = await Calculation.findOne({
+    _id: body.calculationId,
+    organizationId: user.organizationId,
+  });
+  if (!calculation) throw new NotFoundError('Calculation not found');
+  if (calculation.status !== 'completed' || !calculation.result) {
+    throw new AppError('Calculation must be completed before generating a report', 400);
+  }
+  if (
+    calculation.reviewStatus &&
+    calculation.reviewStatus !== 'approved' &&
+    calculation.reviewStatus !== 'not_applicable'
+  ) {
+    throw new AppError(
+      'Calculation must be reviewed and approved before generating a report. Open the calculation review step to inspect the land-cover map, adjust numbers if needed, and approve.',
+      400,
+      'REVIEW_REQUIRED'
+    );
+  }
+
+  const region = await Region.findById(calculation.regionId);
+  if (!region) throw new NotFoundError('Region not found');
+
+  return { org, calculation, region };
+}
+
+/**
+ * Live SSE report generation (Codex-style agent log).
+ * Prefer this from the review page so the user stays on one screen.
+ */
+router.post(
+  '/stream',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const body = z
+      .object({
+        calculationId: z.string().min(1),
+        title: z.string().optional(),
+        useAi: z.boolean().default(true),
+        tags: z.array(z.string()).optional(),
+      })
+      .parse(req.body);
+
+    const { org, calculation, region } = await loadReportGenerationContext(
+      req.user!,
+      body
+    );
+    const { recordReportGenerated } = await import('../services/usage');
+
+    const report = await Report.create({
+      organizationId: req.user!.organizationId,
+      regionId: region._id,
+      calculationId: calculation._id,
+      createdBy: req.user!.id,
+      title: body.title || `Report — ${region.name}`,
+      status: 'generating',
+      tags: body.tags ?? [],
+      currentVersion: 1,
+      versions: [],
+      reasoningRuns: [],
+    });
+
+    initSse(res);
+    const onEntry = sseLogListener(res);
+
+    try {
+      sseSend(res, 'status', {
+        message: 'Starting carbon report agent…',
+        reportId: report._id.toString(),
+      });
+
+      const narrative = await runReportAgent({
+        org,
+        region,
+        calculation,
+        reportId: report._id.toString(),
+        onEntry,
+      });
+
+      const run = {
+        ...narrative.reasoningRun,
+        reportId: report._id.toString(),
+      };
+
+      report.title = body.title || narrative.title;
+      report.summary = narrative.summary;
+      report.bodyMarkdown = narrative.bodyMarkdown;
+      report.aiInsights = narrative.aiInsights;
+      report.package = narrative.package as unknown as Record<string, unknown>;
+      report.reasoningRuns = [run];
+      report.status = 'ready';
+      report.versions = [
+        {
+          version: 1,
+          title: report.title,
+          summary: report.summary,
+          bodyMarkdown: report.bodyMarkdown,
+          generatedBy: narrative.generatedBy,
+          createdAt: new Date(),
+          createdBy: req.user!.id as unknown as import('mongoose').Types.ObjectId,
+          reasoningRunId: run.runId,
+        },
+      ];
+      await report.save();
+      await recordReportGenerated(org._id.toString());
+      await appendProjectAgentRun(region._id.toString(), run, report._id.toString());
+
+      sseEnd(res, 'complete', {
+        reportId: report._id.toString(),
+        report,
+        title: report.title,
+        summary: report.summary,
+      });
+    } catch (err) {
+      const reasoningRun = (
+        err as Error & { reasoningRun?: ReasoningRun }
+      ).reasoningRun;
+      report.status = 'failed';
+      report.errorMessage =
+        err instanceof Error ? err.message : 'Report generation failed';
+      if (reasoningRun) {
+        report.reasoningRuns = [
+          { ...reasoningRun, reportId: report._id.toString() },
+        ];
+        await appendProjectAgentRun(
+          region._id.toString(),
+          report.reasoningRuns[0],
+          report._id.toString()
+        );
+      }
+      await report.save();
+      sseEnd(res, 'error', {
+        error: report.errorMessage,
+        reportId: report._id.toString(),
+        reasoningRun,
+      });
+    }
+  }
+);
+
+/** Generate a new report from a completed calculation (blocking JSON — legacy / API) */
 router.post(
   '/',
   requireValidLicense,
@@ -116,40 +277,11 @@ router.post(
       })
       .parse(req.body);
 
-    const org = await Organization.findById(req.user!.organizationId);
-    if (!org) throw new NotFoundError('Organization not found');
-
-    const { assertCanCreateReport, recordReportGenerated } = await import(
-      '../services/usage'
+    const { org, calculation, region } = await loadReportGenerationContext(
+      req.user!,
+      body
     );
-    await assertCanCreateReport(org);
-
-    if (body.useAi && !org.freeUsage && !org.features.aiReports) {
-      throw new AppError('AI reports not enabled on this license', 402);
-    }
-
-    const calculation = await Calculation.findOne({
-      _id: body.calculationId,
-      organizationId: req.user!.organizationId,
-    });
-    if (!calculation) throw new NotFoundError('Calculation not found');
-    if (calculation.status !== 'completed' || !calculation.result) {
-      throw new AppError('Calculation must be completed before generating a report', 400);
-    }
-    if (
-      calculation.reviewStatus &&
-      calculation.reviewStatus !== 'approved' &&
-      calculation.reviewStatus !== 'not_applicable'
-    ) {
-      throw new AppError(
-        'Calculation must be reviewed and approved before generating a report. Open the calculation review step to inspect the land-cover map, adjust numbers if needed, and approve.',
-        400,
-        'REVIEW_REQUIRED'
-      );
-    }
-
-    const region = await Region.findById(calculation.regionId);
-    if (!region) throw new NotFoundError('Region not found');
+    const { recordReportGenerated } = await import('../services/usage');
 
     const report = await Report.create({
       organizationId: req.user!.organizationId,
@@ -221,6 +353,106 @@ router.post(
     }
 
     res.status(201).json({ report });
+  }
+);
+
+/** Regenerate report with live SSE agent log (stay on report page) */
+router.post(
+  '/:id/regenerate-stream',
+  requireValidLicense,
+  requireRoles('owner', 'admin', 'analyst'),
+  async (req, res) => {
+    const report = await Report.findOne({
+      _id: req.params.id,
+      organizationId: req.user!.organizationId,
+    });
+    if (!report) throw new NotFoundError('Report not found');
+
+    const org = await Organization.findById(req.user!.organizationId);
+    const region = await Region.findById(report.regionId);
+    const calculation = await Calculation.findById(report.calculationId);
+    if (!org || !region || !calculation?.result) {
+      throw new AppError('Cannot regenerate: missing linked data', 400);
+    }
+
+    initSse(res);
+    const onEntry = sseLogListener(res);
+
+    try {
+      sseSend(res, 'status', {
+        message: 'Regenerating report with agent pipeline…',
+        reportId: report._id.toString(),
+      });
+      report.status = 'generating';
+      await report.save();
+
+      const narrative = await runReportAgent({
+        org,
+        region,
+        calculation,
+        reportId: report._id.toString(),
+        onEntry,
+      });
+      const run = {
+        ...narrative.reasoningRun,
+        reportId: report._id.toString(),
+      };
+      report.title = narrative.title;
+      report.summary = narrative.summary;
+      report.bodyMarkdown = narrative.bodyMarkdown;
+      report.aiInsights = narrative.aiInsights;
+      report.package = narrative.package as unknown as Record<string, unknown>;
+      report.reasoningRuns = [
+        ...(report.reasoningRuns || []),
+        run,
+      ].slice(-MAX_REASONING_RUNS_PER_REPORT);
+      report.status = 'ready';
+      report.errorMessage = undefined;
+      report.currentVersion += 1;
+      report.versions.push({
+        version: report.currentVersion,
+        title: report.title,
+        summary: report.summary,
+        bodyMarkdown: report.bodyMarkdown,
+        generatedBy: narrative.generatedBy,
+        createdAt: new Date(),
+        createdBy: req.user!.id as unknown as import('mongoose').Types.ObjectId,
+        reasoningRunId: run.runId,
+      });
+      await report.save();
+      await appendProjectAgentRun(region._id.toString(), run, report._id.toString());
+
+      sseEnd(res, 'complete', {
+        reportId: report._id.toString(),
+        report,
+        title: report.title,
+        summary: report.summary,
+      });
+    } catch (err) {
+      const reasoningRun = (
+        err as Error & { reasoningRun?: ReasoningRun }
+      ).reasoningRun;
+      if (reasoningRun) {
+        report.reasoningRuns = [
+          ...(report.reasoningRuns || []),
+          { ...reasoningRun, reportId: report._id.toString() },
+        ].slice(-MAX_REASONING_RUNS_PER_REPORT);
+        await appendProjectAgentRun(
+          region._id.toString(),
+          report.reasoningRuns[report.reasoningRuns.length - 1],
+          report._id.toString()
+        );
+      }
+      report.status = 'failed';
+      report.errorMessage =
+        err instanceof Error ? err.message : 'Regenerate failed';
+      await report.save();
+      sseEnd(res, 'error', {
+        error: report.errorMessage,
+        reportId: report._id.toString(),
+        reasoningRun,
+      });
+    }
   }
 );
 

@@ -23,6 +23,8 @@ export interface Organization {
   features?: {
     maxRegions: number;
     maxReports: number;
+    /** Max single AOI size in hectares */
+    maxAoiAreaHa?: number;
     geeAnalysis: boolean;
     aiReports: boolean;
     exportPdf: boolean;
@@ -69,7 +71,7 @@ export interface BillingPlan {
   description: string;
   priceLabel: string;
   maxSeats: number;
-  features: Organization['features'];
+  features: NonNullable<Organization['features']>;
   configured: boolean;
   priceId: string | null;
 }
@@ -444,6 +446,12 @@ export const api = {
         lat: number;
         lng: number;
         displayName: string;
+        bbox?: {
+          south: number;
+          west: number;
+          north: number;
+          east: number;
+        };
       }>;
     }>(`/regions/tools/geocode?q=${encodeURIComponent(q)}`),
 

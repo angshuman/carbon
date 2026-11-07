@@ -9,6 +9,7 @@ import {
   polygonCentroid,
 } from '../utils/geo';
 import { fetchAoiImagery } from './reportImagery';
+import { resolveAreaIdentity } from './areaIdentity';
 
 /**
  * Client-facing screening report package.
@@ -41,6 +42,11 @@ export interface ReportPackage {
     geoJson: IRegion['geometry'];
     externalRefs?: IRegion['externalRefs'];
     tags: string[];
+    /** Approximate place identity for subtitle / client recognition */
+    locationLabel?: string;
+    locationSubtitle?: string;
+    locationConfidence?: 'high' | 'medium' | 'low';
+    locationSource?: string;
   };
   imagery: {
     overviewMapUrl?: string;
@@ -134,10 +140,25 @@ export interface ReportPackage {
   clientChecklist: string[];
 }
 
+/** Axis metadata so UX + PDF always show label, unit, and numeric range. */
+export interface AxisSpec {
+  /** Short axis title, e.g. "Year" or "Subtype" */
+  label: string;
+  /** Unit string shown with the axis, e.g. "t CO₂e" or "ha" */
+  unit?: string;
+  /** Explicit domain min (defaults to 0 for quantitative axes) */
+  min?: number;
+  /** Explicit domain max (defaults to data max) */
+  max?: number;
+}
+
 export interface ChartSpec {
   type: 'pie' | 'bar' | 'range' | 'line';
   title: string;
+  /** Primary measure unit (pie values / default Y for bar & line) */
   unit?: string;
+  xAxis?: AxisSpec;
+  yAxis?: AxisSpec;
   slices?: Array<{ label: string; value: number; color: string }>;
   bars?: Array<{ label: string; value: number; color: string; low?: number; high?: number }>;
   series?: Array<{ x: number; y: number; yLow?: number; yHigh?: number }>;
@@ -157,14 +178,36 @@ function colorFor(subtype: string, i: number): string {
   return fallback[i % fallback.length];
 }
 
+/** Optional agent logger so package build can stream API/fetch steps live. */
+export type PackageBuildLog = {
+  fetch?: (label: string, detail?: Record<string, unknown>) => void;
+  analyze?: (label: string, detail?: Record<string, unknown>) => void;
+  apiCall?: (
+    method: string,
+    target: string,
+    detail?: Record<string, unknown>
+  ) => void;
+  observe?: (message: string, data?: Record<string, unknown>) => void;
+  thought?: (message: string, data?: Record<string, unknown>) => void;
+};
+
 export async function buildReportPackage(input: {
   org: IOrganization;
   region: IRegion;
   calculation: ICalculation;
+  log?: PackageBuildLog;
 }): Promise<ReportPackage> {
-  const { org, region, calculation } = input;
+  const { org, region, calculation, log } = input;
   const result = calculation.result as ICalculationResult;
   if (!result) throw new Error('Calculation has no result');
+
+  log?.fetch?.('Calculation result + region geometry from database', {
+    calculationId: calculation._id.toString(),
+    regionId: region._id.toString(),
+    landType: calculation.landType,
+    annualTco2e: result.annualSequestrationTco2e,
+    areaHa: result.totalAreaHa,
+  });
 
   const geomArea = polygonAreaHa(region.geometry);
   const centroidCoords = polygonCentroid(region.geometry);
@@ -186,6 +229,7 @@ export async function buildReportPackage(input: {
         wetlandFraction?: number;
         features?: Record<string, unknown>;
         notes?: string[];
+        landCoverDecision?: { primaryLandType?: string };
       }
     | undefined;
 
@@ -219,13 +263,70 @@ export async function buildReportPackage(input: {
     legendSwatch: b.color,
   }));
 
+  log?.analyze?.('Area breakdown by land subtype', {
+    subtypes: areaBreakdown.map((b) => ({
+      label: b.label,
+      areaHa: b.areaHa,
+      sharePct: b.shareOfEffectiveWetlandPct,
+    })),
+  });
+
+  if (centroid) {
+    log?.apiCall?.(
+      'GET',
+      'staticmap.openstreetmap.de (basemap thumbnail)',
+      { lat: centroid.lat, lng: centroid.lng }
+    );
+  }
+  log?.fetch?.('AOI imagery — basemap, satellite, classified land-cover (GEE if configured)', {
+    hasCentroid: Boolean(centroid),
+    hasBbox: Boolean(bbox),
+  });
   const imagery = await fetchAoiImagery({
     geometry: region.geometry,
     centroid,
     bbox,
     regionName: region.name,
   });
+  log?.observe?.('Imagery fetch complete', {
+    hasClassifiedMap: Boolean(imagery.classifiedMapBase64 || imagery.classifiedMapUrl),
+    hasSatellite: Boolean(imagery.satelliteThumbBase64 || imagery.satelliteThumbUrl),
+    hasBasemap: Boolean(imagery.overviewMapUrl),
+    notes: imagery.notes,
+  });
 
+  if (region.externalRefs?.address) {
+    log?.fetch?.('Using stored place-search address for location identity', {
+      address: region.externalRefs.address,
+    });
+  } else if (centroid) {
+    log?.apiCall?.('GET', 'reverse-geocode (Nominatim or Google)', {
+      lat: centroid.lat,
+      lng: centroid.lng,
+      purpose: 'approximate area name for report subtitle',
+    });
+  }
+  log?.analyze?.('Resolve approximate area identity for report subtitle');
+  const areaIdentity = await resolveAreaIdentity({
+    name: region.name,
+    lat: centroid?.lat,
+    lng: centroid?.lng,
+    areaHa: aoiHa,
+    landType: region.landType,
+    coverHint:
+      rs?.landCoverDecision?.primaryLandType ||
+      calculation.landType ||
+      result.breakdown?.[0]?.label,
+    addressHint: region.externalRefs?.address,
+  });
+  log?.observe?.('Area identity resolved', {
+    shortLabel: areaIdentity.shortLabel,
+    source: areaIdentity.source,
+    confidence: areaIdentity.confidence,
+    subtitle: areaIdentity.subtitle,
+  });
+
+  log?.analyze?.('Rebuild computation steps trail for client audit package');
   const computation = buildComputationSteps({
     result,
     aoiHa,
@@ -235,10 +336,34 @@ export async function buildReportPackage(input: {
     areaBreakdown,
   });
 
+  log?.analyze?.('Build chart specs (pie, bars, cumulative projection)', {
+    projectionYears: result.projectionYears,
+    subtypeCount: result.breakdown.length,
+  });
+
+  const carbonBarMax =
+    Math.max(
+      ...result.breakdown.map((b) =>
+        Math.max(
+          b.annualSequestrationTco2e,
+          (b.annualSequestrationTcHigh ?? 0) * C_TO_CO2E
+        )
+      ),
+      result.annualSequestrationTco2eHigh,
+      1
+    ) * 1.1;
+
+  const cumMax =
+    Math.max(
+      result.annualSequestrationTco2eHigh * result.projectionYears,
+      result.annualSequestrationTco2e * result.projectionYears,
+      1
+    ) * 1.05;
+
   const charts: ReportPackage['charts'] = {
     areaPie: {
       type: 'pie',
-      title: 'Wetland area by subtype (ha)',
+      title: 'Wetland area by subtype',
       unit: 'ha',
       slices: areaBreakdown.map((b) => ({
         label: b.label,
@@ -248,8 +373,15 @@ export async function buildReportPackage(input: {
     },
     carbonBars: {
       type: 'bar',
-      title: 'Annual sequestration by subtype (t CO₂e/yr)',
+      title: 'Annual sequestration by subtype',
       unit: 't CO₂e/yr',
+      xAxis: { label: 'Land subtype' },
+      yAxis: {
+        label: 'Annual sequestration',
+        unit: 't CO₂e/yr',
+        min: 0,
+        max: carbonBarMax,
+      },
       bars: result.breakdown.map((b, i) => ({
         label: b.label,
         value: b.annualSequestrationTco2e,
@@ -260,8 +392,20 @@ export async function buildReportPackage(input: {
     },
     uncertaintyRange: {
       type: 'range',
-      title: 'Site total annual sequestration uncertainty (t CO₂e/yr)',
+      title: 'Site total annual sequestration uncertainty',
       unit: 't CO₂e/yr',
+      xAxis: { label: 'Site total' },
+      yAxis: {
+        label: 'Annual sequestration',
+        unit: 't CO₂e/yr',
+        min: 0,
+        max:
+          Math.max(
+            result.annualSequestrationTco2eHigh,
+            result.annualSequestrationTco2e,
+            1
+          ) * 1.15,
+      },
       bars: [
         {
           label: 'Total',
@@ -276,6 +420,18 @@ export async function buildReportPackage(input: {
       type: 'line',
       title: `Cumulative CO₂e projection (${result.projectionYears} years, linear)`,
       unit: 't CO₂e',
+      xAxis: {
+        label: 'Year',
+        unit: 'yr',
+        min: 0,
+        max: result.projectionYears,
+      },
+      yAxis: {
+        label: 'Cumulative sequestration',
+        unit: 't CO₂e',
+        min: 0,
+        max: cumMax,
+      },
       series: Array.from({ length: result.projectionYears + 1 }, (_, yr) => ({
         x: yr,
         y: result.annualSequestrationTco2e * yr,
@@ -307,6 +463,10 @@ export async function buildReportPackage(input: {
       description: region.description,
       landType: region.landType,
       source: region.source,
+      locationLabel: areaIdentity.shortLabel,
+      locationSubtitle: areaIdentity.subtitle,
+      locationConfidence: areaIdentity.confidence,
+      locationSource: areaIdentity.source,
       areaHaDeclared: region.areaHa ?? aoiHa,
       areaHaFromGeometry: round4(geomArea),
       centroid,

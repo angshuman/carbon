@@ -50,47 +50,55 @@ export async function postSse(
   const decoder = new TextDecoder();
   let buffer = '';
 
+  const dispatch = (part: string) => {
+    if (!part.trim()) return;
+    let event = 'message';
+    const dataLines: string[] = [];
+    for (const line of part.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (event === 'log') {
+      const entry = data.entry as ReasoningLogEntry;
+      handlers.onLog?.(entry, {
+        runId: data.runId as string | undefined,
+        agent: data.agent as string | undefined,
+      });
+    } else if (event === 'status') {
+      handlers.onStatus?.(data as { message?: string });
+    } else if (event === 'phase') {
+      handlers.onPhase?.(data);
+    } else if (event === 'complete') {
+      handlers.onComplete?.(data);
+    } else if (event === 'error') {
+      handlers.onError?.(data as { error?: string });
+      throw new Error((data.error as string) || 'Stream error');
+    }
+  };
+
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      // Flush any final event left without a trailing blank line
+      buffer += decoder.decode();
+      if (buffer.trim()) dispatch(buffer);
+      break;
+    }
     buffer += decoder.decode(value, { stream: true });
 
     // SSE events separated by blank line
     const parts = buffer.split('\n\n');
     buffer = parts.pop() || '';
-
     for (const part of parts) {
-      if (!part.trim()) continue;
-      let event = 'message';
-      const dataLines: string[] = [];
-      for (const line of part.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-      }
-      if (!dataLines.length) continue;
-      let data: Record<string, unknown> = {};
-      try {
-        data = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-
-      if (event === 'log') {
-        const entry = data.entry as ReasoningLogEntry;
-        handlers.onLog?.(entry, {
-          runId: data.runId as string | undefined,
-          agent: data.agent as string | undefined,
-        });
-      } else if (event === 'status') {
-        handlers.onStatus?.(data as { message?: string });
-      } else if (event === 'phase') {
-        handlers.onPhase?.(data);
-      } else if (event === 'complete') {
-        handlers.onComplete?.(data);
-      } else if (event === 'error') {
-        handlers.onError?.(data as { error?: string });
-        throw new Error((data.error as string) || 'Stream error');
-      }
+      dispatch(part);
     }
   }
 }

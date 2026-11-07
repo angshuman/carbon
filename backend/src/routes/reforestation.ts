@@ -6,6 +6,7 @@ import { authenticate, requireRoles } from '../middleware/auth';
 import { requireValidLicense } from '../middleware/license';
 import { AppError, NotFoundError } from '../utils/errors';
 import { polygonAreaHa } from '../utils/geo';
+import { assertAoiAreaAllowed } from '../config/aoiLimits';
 import { listSpecies } from '../services/reforestation/speciesCatalog';
 import { runRequirementsAgent } from '../services/reforestation/requirementsAgent';
 import { runActionAgent } from '../services/reforestation/actionAgent';
@@ -111,7 +112,14 @@ router.post(
       throw new AppError('Provide geometry or regionId', 400);
     }
 
+    const org = await Organization.findById(req.user!.organizationId);
+    if (!org) throw new NotFoundError('Organization not found');
+
     const areaHa = polygonAreaHa(geometry);
+    // Reuse of an existing region already passed limits at create time;
+    // re-check so oversized legacy AOIs cannot start new GEE-heavy projects.
+    assertAoiAreaAllowed(areaHa, org);
+
     const project = await ReforestationProject.create({
       organizationId: req.user!.organizationId,
       createdBy: req.user!.id,

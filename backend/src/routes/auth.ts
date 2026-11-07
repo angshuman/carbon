@@ -56,6 +56,7 @@ router.post('/register', async (req, res) => {
     features: {
       maxRegions: 10,
       maxReports: 1, // one lifetime report (ground or reforestation)
+      maxAoiAreaHa: 2_500, // ~25 km² — keep trial GEE usage bounded
       geeAnalysis: true,
       aiReports: true,
       exportPdf: false, // on-screen only; no PDF on trial

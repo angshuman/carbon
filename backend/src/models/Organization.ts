@@ -20,6 +20,8 @@ export interface IOrganization extends Document {
     maxRegions: number;
     /** Combined ground + reforestation reports */
     maxReports: number;
+    /** Max single AOI size (hectares) for map draw / import / reforestation */
+    maxAoiAreaHa: number;
     geeAnalysis: boolean;
     aiReports: boolean;
     exportPdf: boolean;
@@ -54,6 +56,7 @@ const featuresSchema = new Schema(
   {
     maxRegions: { type: Number, default: 25 },
     maxReports: { type: Number, default: 50 },
+    maxAoiAreaHa: { type: Number, default: 10_000 },
     geeAnalysis: { type: Boolean, default: true },
     aiReports: { type: Boolean, default: true },
     exportPdf: { type: Boolean, default: true },

@@ -117,6 +117,7 @@ export async function downgradeOrgToTrial(org: IOrganization): Promise<void> {
   org.features = {
     maxRegions: 10,
     maxReports: 1,
+    maxAoiAreaHa: 2_500,
     geeAnalysis: true,
     aiReports: true,
     exportPdf: false,

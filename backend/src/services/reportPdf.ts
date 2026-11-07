@@ -28,17 +28,39 @@ export function buildReportPdf(
   const contentW = pageWidth - margin * 2;
 
   // —— Cover ——
-  doc.rect(0, 0, pageWidth, 120).fill('#064e3b');
-  doc.fillColor('#ffffff').fontSize(20).text(title, margin, 36, { width: contentW });
-  doc.fontSize(11).fillColor('#a7f3d0').text(pkg.documentControl.reportType, margin, 78, {
+  const locationLine =
+    pkg.site.locationSubtitle ||
+    pkg.site.locationLabel ||
+    (pkg.site.centroid
+      ? `${pkg.site.centroid.lat.toFixed(3)}°N/S, ${pkg.site.centroid.lng.toFixed(3)}°E/W`
+      : '');
+  doc.rect(0, 0, pageWidth, 128).fill('#064e3b');
+  doc.fillColor('#ffffff').fontSize(18).text(title, margin, 28, {
     width: contentW,
+    height: 40,
+    ellipsis: true,
   });
+  doc
+    .fontSize(10)
+    .fillColor('#a7f3d0')
+    .text(locationLine || pkg.documentControl.reportType, margin, 72, {
+      width: contentW,
+      height: 24,
+      ellipsis: true,
+    });
+  doc
+    .fontSize(8)
+    .fillColor('#6ee7b7')
+    .text(pkg.documentControl.reportType, margin, 100, { width: contentW });
   // Explicit cursor below header band (avoids overlap with green bar)
-  doc.y = 140;
+  doc.y = 148;
   doc.fillColor('#334155').fontSize(10);
   doc.text(`Organization: ${pkg.organization.name}`, margin, doc.y, { width: contentW });
   doc.text(`Generated: ${new Date(pkg.generatedAt).toUTCString()}`, { width: contentW });
   doc.text(`Site: ${pkg.site.name}`, { width: contentW });
+  if (pkg.site.locationLabel) {
+    doc.text(`Approximate area: ${pkg.site.locationLabel}`, { width: contentW });
+  }
   doc.moveDown(1);
   doc.fontSize(11).fillColor('#0f172a').text('Executive summary', { underline: true });
   doc.moveDown(0.35);
@@ -59,6 +81,8 @@ export function buildReportPdf(
   sectionTitle(doc, '1. Site identity & coordinates');
   keyValueTable(doc, [
     ['Site name', pkg.site.name],
+    ['Approximate area', pkg.site.locationLabel || '—'],
+    ['Location detail', pkg.site.locationSubtitle || '—'],
     ['Land type (detected)', pkg.site.landType],
     ['AOI source', pkg.site.source],
     ['Declared area (ha)', pkg.site.areaHaDeclared.toFixed(4)],
@@ -585,6 +609,37 @@ function drawAreaTable(doc: PDFKit.PDFDocument, pkg: ReportPackage) {
   }
 }
 
+function formatAxisTick(n: number): string {
+  if (!Number.isFinite(n)) return '—';
+  const a = Math.abs(n);
+  if (a >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (a >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  if (a >= 100) return n.toFixed(0);
+  if (a >= 10) return n.toFixed(1);
+  if (a >= 1) return n.toFixed(2);
+  if (a === 0) return '0';
+  return n.toFixed(3);
+}
+
+function axisTicks(min: number, max: number, count = 5): number[] {
+  if (max <= min) return [min];
+  const ticks: number[] = [];
+  for (let i = 0; i < count; i++) {
+    ticks.push(min + ((max - min) * i) / (count - 1));
+  }
+  return ticks;
+}
+
+function axisCaption(
+  axis: ChartSpec['xAxis'] | ChartSpec['yAxis'] | undefined,
+  fallbackUnit?: string
+): string {
+  if (!axis) return fallbackUnit || '';
+  const unit = axis.unit || fallbackUnit;
+  if (axis.label && unit) return `${axis.label} (${unit})`;
+  return axis.label || unit || '';
+}
+
 function drawPieChart(
   doc: PDFKit.PDFDocument,
   chart: ChartSpec,
@@ -595,12 +650,18 @@ function drawPieChart(
   ensureSpace(doc, size + 40);
   const slices = chart.slices || [];
   const total = slices.reduce((s, sl) => s + sl.value, 0) || 1;
+  const unit = chart.unit || 'ha';
   const cx = x + size / 2;
-  const cy = y + size / 2 + 10;
-  const r = size / 2 - 10;
+  const cy = y + size / 2 + 18;
+  const r = size / 2 - 14;
   let angle = -Math.PI / 2;
 
   doc.fontSize(10).fillColor('#0f172a').text(chart.title, x, y);
+  doc
+    .fontSize(7)
+    .fillColor('#64748b')
+    .text(`Values: ${unit} · total ${formatAxisTick(total)} ${unit}`, x, y + 12);
+
   for (const sl of slices) {
     const sweep = (sl.value / total) * Math.PI * 2;
     // Approximate arc with polyline (PDFKit types omit .arc in some versions)
@@ -617,14 +678,14 @@ function drawPieChart(
     angle += sweep;
   }
 
-  let ly = y + size + 16;
+  let ly = y + size + 24;
   doc.fontSize(8);
   for (const sl of slices) {
     doc.rect(x, ly, 8, 8).fill(sl.color);
     doc
       .fillColor('#334155')
       .text(
-        `${sl.label}: ${sl.value.toFixed(2)} ${chart.unit || ''} (${((sl.value / total) * 100).toFixed(1)}%)`,
+        `${sl.label}: ${sl.value.toFixed(2)} ${unit} (${((sl.value / total) * 100).toFixed(1)}%)`,
         x + 12,
         ly
       );
@@ -641,52 +702,121 @@ function drawBarChart(
   w: number,
   h: number
 ) {
-  ensureSpace(doc, h + 40);
+  ensureSpace(doc, h + 56);
   const bars = chart.bars || [];
-  doc.fontSize(10).fillColor('#0f172a').text(chart.title, x, y);
-  const plotY = y + 18;
-  const plotH = h - 30;
-  const maxV =
-    Math.max(
-      ...bars.map((b) => Math.max(b.value, b.high ?? b.value, b.low ?? 0)),
-      1
-    ) * 1.1;
-  const barW = Math.min(48, (w - 40) / Math.max(bars.length, 1) - 12);
-  const baseY = plotY + plotH;
+  if (!bars.length) return;
 
+  const yUnit = chart.yAxis?.unit || chart.unit || '';
+  const xLabel = axisCaption(chart.xAxis) || 'Category';
+  const yLabel = axisCaption(chart.yAxis, yUnit) || yUnit || 'Value';
+  const dataMax = Math.max(
+    ...bars.map((b) => Math.max(b.value, b.high ?? b.value, b.low ?? 0)),
+    0
+  );
+  const yMin = chart.yAxis?.min ?? 0;
+  const yMax = chart.yAxis?.max ?? Math.max(dataMax * 1.1, 1);
+  const ticks = axisTicks(yMin, yMax, 5);
+
+  doc.fontSize(10).fillColor('#0f172a').text(chart.title, x, y, {
+    width: w,
+    lineBreak: false,
+  });
   doc
-    .moveTo(x, baseY)
-    .lineTo(x + w, baseY)
-    .stroke('#cbd5e1');
+    .fontSize(7)
+    .fillColor('#64748b')
+    .text(
+      `Y: ${yLabel} · ${formatAxisTick(yMin)} – ${formatAxisTick(yMax)}${yUnit ? ` ${yUnit}` : ''}  ·  X: ${xLabel}`,
+      x,
+      y + 12,
+      { width: w, lineBreak: false }
+    );
+
+  const plotLeft = x + 44;
+  const plotTop = y + 28;
+  const plotW = w - 50;
+  const plotH = h - 52;
+  const baseY = plotTop + plotH;
+  const gap = plotW / Math.max(bars.length, 1);
+  const barW = Math.min(48, gap * 0.55);
+
+  // Grid + Y ticks
+  for (const t of ticks) {
+    const py = baseY - ((t - yMin) / (yMax - yMin || 1)) * plotH;
+    doc
+      .moveTo(plotLeft, py)
+      .lineTo(plotLeft + plotW, py)
+      .strokeColor('#e2e8f0')
+      .lineWidth(0.5)
+      .stroke();
+    doc
+      .fontSize(6.5)
+      .fillColor('#64748b')
+      .text(formatAxisTick(t), x, py - 3, {
+        width: 40,
+        align: 'right',
+        lineBreak: false,
+      });
+  }
+
+  // Axes
+  doc
+    .moveTo(plotLeft, plotTop)
+    .lineTo(plotLeft, baseY)
+    .lineTo(plotLeft + plotW, baseY)
+    .strokeColor('#94a3b8')
+    .lineWidth(0.9)
+    .stroke();
 
   bars.forEach((b, i) => {
-    const bx = x + 30 + i * ((w - 40) / bars.length);
-    const bh = (b.value / maxV) * plotH;
-    doc.rect(bx, baseY - bh, barW, bh).fill(b.color);
+    const cx = plotLeft + gap * i + gap / 2;
+    const bh = ((b.value - yMin) / (yMax - yMin || 1)) * plotH;
+    const bx = cx - barW / 2;
+    doc.rect(bx, baseY - Math.max(bh, 1), barW, Math.max(bh, 1)).fill(b.color);
     if (b.low != null && b.high != null) {
-      const yLow = baseY - (b.low / maxV) * plotH;
-      const yHigh = baseY - (b.high / maxV) * plotH;
+      const yLow = baseY - ((b.low - yMin) / (yMax - yMin || 1)) * plotH;
+      const yHigh = baseY - ((b.high - yMin) / (yMax - yMin || 1)) * plotH;
       doc
-        .moveTo(bx + barW / 2, yHigh)
-        .lineTo(bx + barW / 2, yLow)
-        .stroke('#0f172a');
+        .moveTo(cx, yHigh)
+        .lineTo(cx, yLow)
+        .strokeColor('#0f172a')
+        .lineWidth(0.8)
+        .stroke();
       doc
-        .moveTo(bx + barW / 2 - 4, yHigh)
-        .lineTo(bx + barW / 2 + 4, yHigh)
-        .stroke('#0f172a');
+        .moveTo(cx - 4, yHigh)
+        .lineTo(cx + 4, yHigh)
+        .stroke();
       doc
-        .moveTo(bx + barW / 2 - 4, yLow)
-        .lineTo(bx + barW / 2 + 4, yLow)
-        .stroke('#0f172a');
+        .moveTo(cx - 4, yLow)
+        .lineTo(cx + 4, yLow)
+        .stroke();
     }
-    doc.fontSize(7).fillColor('#334155');
-    doc.text(b.label.slice(0, 14), bx - 4, baseY + 4, { width: barW + 16, align: 'center' });
-    doc.text(b.value.toFixed(1), bx - 4, baseY - bh - 12, {
+    doc
+      .fontSize(6.5)
+      .fillColor('#334155')
+      .text(formatAxisTick(b.value), bx - 4, baseY - Math.max(bh, 1) - 10, {
+        width: barW + 8,
+        align: 'center',
+        lineBreak: false,
+      });
+    doc.text(b.label.slice(0, 14), bx - 8, baseY + 4, {
       width: barW + 16,
       align: 'center',
+      lineBreak: false,
     });
   });
-  doc.y = baseY + 28;
+
+  // Axis titles
+  doc
+    .fontSize(7)
+    .fillColor('#64748b')
+    .text(yLabel, x, plotTop - 2, { width: 42, lineBreak: false });
+  doc.text(xLabel, plotLeft, baseY + 18, {
+    width: plotW,
+    align: 'center',
+    lineBreak: false,
+  });
+
+  doc.y = baseY + 34;
 }
 
 function drawLineChart(
@@ -697,22 +827,96 @@ function drawLineChart(
   w: number,
   h: number
 ) {
-  ensureSpace(doc, h + 40);
+  ensureSpace(doc, h + 56);
   const series = chart.series || [];
   if (series.length < 2) return;
-  doc.fontSize(10).fillColor('#0f172a').text(chart.title, x, y);
-  const plotY = y + 18;
-  const plotH = h - 28;
-  const maxX = Math.max(...series.map((s) => s.x), 1);
-  const maxY = Math.max(...series.map((s) => s.yHigh ?? s.y), 1) * 1.05;
+
+  const xUnit = chart.xAxis?.unit || 'yr';
+  const yUnit = chart.yAxis?.unit || chart.unit || '';
+  const xLabel = axisCaption(chart.xAxis, xUnit) || `Year (${xUnit})`;
+  const yLabel = axisCaption(chart.yAxis, yUnit) || yUnit || 'Value';
+
+  const dataMaxY = Math.max(
+    ...series.map((s) => Math.max(s.yHigh ?? s.y, s.y, s.yLow ?? 0)),
+    0
+  );
+  const dataMaxX = Math.max(...series.map((s) => s.x), 0);
+  const dataMinX = Math.min(...series.map((s) => s.x), 0);
+  const xMin = chart.xAxis?.min ?? dataMinX;
+  const xMax = chart.xAxis?.max ?? Math.max(dataMaxX, 1);
+  const yMin = chart.yAxis?.min ?? 0;
+  const yMax = chart.yAxis?.max ?? Math.max(dataMaxY * 1.08, 1);
+
+  const xTicks = axisTicks(xMin, xMax, 5).map((t) => Math.round(t));
+  const yTicks = axisTicks(yMin, yMax, 5);
+
+  doc.fontSize(10).fillColor('#0f172a').text(chart.title, x, y, {
+    width: w,
+    lineBreak: false,
+  });
+  doc
+    .fontSize(7)
+    .fillColor('#64748b')
+    .text(
+      `X: ${xLabel} · ${formatAxisTick(xMin)} – ${formatAxisTick(xMax)}${xUnit ? ` ${xUnit}` : ''}  ·  Y: ${yLabel} · ${formatAxisTick(yMin)} – ${formatAxisTick(yMax)}${yUnit ? ` ${yUnit}` : ''}`,
+      x,
+      y + 12,
+      { width: w, lineBreak: false }
+    );
+
+  const plotLeft = x + 44;
+  const plotTop = y + 28;
+  const plotW = w - 50;
+  const plotH = h - 52;
+
+  doc.rect(plotLeft, plotTop, plotW, plotH).fill('#f8fafc');
 
   const toPx = (pt: { x: number; y: number }) => ({
-    px: x + (pt.x / maxX) * w,
-    py: plotY + plotH - (pt.y / maxY) * plotH,
+    px: plotLeft + ((pt.x - xMin) / (xMax - xMin || 1)) * plotW,
+    py: plotTop + plotH - ((pt.y - yMin) / (yMax - yMin || 1)) * plotH,
   });
 
-  // uncertainty band
-  if (series[0].yLow != null) {
+  // Grid + ticks
+  for (const t of yTicks) {
+    const py = toPx({ x: xMin, y: t }).py;
+    doc
+      .moveTo(plotLeft, py)
+      .lineTo(plotLeft + plotW, py)
+      .strokeColor('#e2e8f0')
+      .lineWidth(0.5)
+      .stroke();
+    doc
+      .fontSize(6.5)
+      .fillColor('#64748b')
+      .text(formatAxisTick(t), x, py - 3, {
+        width: 40,
+        align: 'right',
+        lineBreak: false,
+      });
+  }
+  for (const t of [...new Set(xTicks)]) {
+    const px = toPx({ x: t, y: yMin }).px;
+    doc
+      .fontSize(6.5)
+      .fillColor('#64748b')
+      .text(formatAxisTick(t), px - 12, plotTop + plotH + 3, {
+        width: 24,
+        align: 'center',
+        lineBreak: false,
+      });
+  }
+
+  // Axes
+  doc
+    .moveTo(plotLeft, plotTop)
+    .lineTo(plotLeft, plotTop + plotH)
+    .lineTo(plotLeft + plotW, plotTop + plotH)
+    .strokeColor('#94a3b8')
+    .lineWidth(0.9)
+    .stroke();
+
+  // Uncertainty band
+  if (series.some((s) => s.yLow != null)) {
     doc.save();
     const top = series.map((s) => toPx({ x: s.x, y: s.yHigh ?? s.y }));
     const bot = [...series]
@@ -736,13 +940,16 @@ function drawLineChart(
   doc.strokeColor('#047857').lineWidth(1.5).stroke();
   doc.restore();
 
+  // Axis titles
   doc
-    .moveTo(x, plotY + plotH)
-    .lineTo(x + w, plotY + plotH)
-    .stroke('#cbd5e1');
-  doc.fontSize(7).fillColor('#64748b');
-  doc.text('0', x, plotY + plotH + 2);
-  doc.text(String(maxX), x + w - 20, plotY + plotH + 2);
-  doc.text(maxY.toFixed(0), x, plotY);
-  doc.y = plotY + plotH + 20;
+    .fontSize(7)
+    .fillColor('#64748b')
+    .text(yLabel, x, plotTop - 2, { width: 42, lineBreak: false });
+  doc.text(xLabel, plotLeft, plotTop + plotH + 14, {
+    width: plotW,
+    align: 'center',
+    lineBreak: false,
+  });
+
+  doc.y = plotTop + plotH + 30;
 }

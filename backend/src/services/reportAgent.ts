@@ -8,6 +8,10 @@ import {
   packageToMarkdown,
   type ReportPackage,
 } from './reportPackage';
+import {
+  composeReportSummary,
+  composeReportTitle,
+} from './areaIdentity';
 import { AgentTrace, type ReasoningRun, type TraceListener } from './agentTrace';
 
 export interface ReportAgentResult {
@@ -61,10 +65,38 @@ export async function runReportAgent(input: {
       trace.thought(
         'I need site identity, completed sequestration math, and RS provenance before writing anything a client will rely on.'
       );
+      trace.fetch('Organization license & features (MongoDB)', {
+        org: org.name,
+        tier: org.licenseTier,
+        freeUsage: Boolean(org.freeUsage),
+      });
+      trace.fetch('Region AOI geometry + metadata (MongoDB)', {
+        regionId: region._id.toString(),
+        name: region.name,
+        landType: region.landType,
+        source: region.source,
+        areaHa: region.areaHa,
+        hasAddress: Boolean(region.externalRefs?.address),
+      });
+      trace.fetch('Completed calculation + remote-sensing summary (MongoDB)', {
+        calculationId: calculation._id.toString(),
+        status: calculation.status,
+        reviewStatus: calculation.reviewStatus,
+        landType: calculation.landType,
+      });
       const result = calculation.result;
       if (!result) {
         throw new Error('Calculation has no result — cannot generate report');
       }
+      trace.analyze('Parse sequestration result for report inputs', {
+        annualTco2e: result.annualSequestrationTco2e,
+        annualLow: result.annualSequestrationTco2eLow,
+        annualHigh: result.annualSequestrationTco2eHigh,
+        aoiHa: result.totalAreaHa,
+        method: result.method,
+        subtypeCount: result.breakdown?.length ?? 0,
+        projectionYears: result.projectionYears,
+      });
       const rs = result.remoteSensingSummary as {
         mode?: string;
         landCoverDecision?: {
@@ -177,21 +209,37 @@ export async function runReportAgent(input: {
       return issues;
     });
 
-    // ── 3. Build structured package ─────────────────────────────
+    // ── 3. Build structured package (granular API / fetch / analyze logs) ──
     const reportPackage = await trace.step(
       'build_package',
       'Assemble site coords, imagery, area/carbon breakdown, charts, computation trail',
       async () => {
         trace.thought(
-          'Package must be audit-ready: coordinates, visuals, math steps, charts — not just prose.'
+          'Package must be audit-ready: coordinates, visuals, math steps, charts — not just prose. Streaming each data fetch and analysis step to the client.'
         );
-        const pkg = await buildReportPackage({ org, region, calculation });
+        const pkg = await buildReportPackage({
+          org,
+          region,
+          calculation,
+          log: {
+            fetch: (label, detail) => trace.fetch(label, detail),
+            analyze: (label, detail) => trace.analyze(label, detail),
+            apiCall: (method, target, detail) =>
+              trace.apiCall(method, target, detail),
+            observe: (message, data) => trace.observe(message, data),
+            thought: (message, data) => trace.thought(message, data),
+          },
+        });
         trace.observe('Package assembled', {
           vertexCount: pkg.site.vertices.length,
           hasCentroid: Boolean(pkg.site.centroid),
+          locationLabel: pkg.site.locationLabel,
           landTypePanels: pkg.imagery.landTypePanels.length,
           hasSatellite: Boolean(pkg.imagery.satelliteThumbBase64 || pkg.imagery.satelliteThumbUrl),
           hasBasemap: Boolean(pkg.imagery.overviewMapUrl),
+          hasClassifiedMap: Boolean(
+            pkg.imagery.classifiedMapBase64 || pkg.imagery.classifiedMapUrl
+          ),
           computationSteps: pkg.computation.steps.length,
           chartKeys: Object.keys(pkg.charts),
         });
@@ -234,17 +282,43 @@ export async function runReportAgent(input: {
 
     // ── 5. Narrative + AI insights ──────────────────────────────
     const bodyMarkdown = packageToMarkdown(reportPackage);
-    const baseSummary = `Screening estimate for ${region.name}: ${result.annualSequestrationTco2e.toFixed(2)} t CO₂e/yr (range ${result.annualSequestrationTco2eLow.toFixed(2)}–${result.annualSequestrationTco2eHigh.toFixed(2)}) over ${result.totalAreaHa.toFixed(2)} ha AOI; centroid ${
-      reportPackage.site.centroid
-        ? `${reportPackage.site.centroid.lat.toFixed(5)}, ${reportPackage.site.centroid.lng.toFixed(5)}`
-        : 'n/a'
-    }.`;
-    let title = `Carbon Screening Report — ${region.name}`;
-    let summary = baseSummary;
+    const locationSubtitle =
+      reportPackage.site.locationSubtitle ||
+      reportPackage.site.locationLabel ||
+      '';
+    const baseBody = `Screening estimate for ${region.name}: ${result.annualSequestrationTco2e.toFixed(2)} t CO₂e/yr (range ${result.annualSequestrationTco2eLow.toFixed(2)}–${result.annualSequestrationTco2eHigh.toFixed(2)}) over ${result.totalAreaHa.toFixed(2)} ha AOI.`;
+    let title = composeReportTitle('ground', region.name, {
+      shortLabel: reportPackage.site.locationLabel || region.name,
+      subtitle: locationSubtitle || region.name,
+      coordinatesLabel: reportPackage.site.centroid
+        ? `${reportPackage.site.centroid.lat.toFixed(3)}°, ${reportPackage.site.centroid.lng.toFixed(3)}°`
+        : 'n/a',
+      source: (reportPackage.site.locationSource as 'reverse_geocode') || 'user_name',
+      confidence:
+        (reportPackage.site.locationConfidence as 'high' | 'medium' | 'low') ||
+        'low',
+    });
+    let summary = composeReportSummary(
+      {
+        shortLabel: reportPackage.site.locationLabel || region.name,
+        subtitle: locationSubtitle || region.name,
+        coordinatesLabel: '',
+        source: 'user_name',
+        confidence: 'low',
+      },
+      baseBody
+    );
     let aiInsights = '';
     let generatedBy: 'openai' | 'template' = 'template';
 
     await trace.step('narrative', 'Draft client narrative and AI insights', async () => {
+      trace.observe('Area identity for report subtitle', {
+        locationLabel: reportPackage.site.locationLabel,
+        locationSubtitle: reportPackage.site.locationSubtitle,
+        locationSource: reportPackage.site.locationSource,
+        locationConfidence: reportPackage.site.locationConfidence,
+      });
+
       const openai = getClient();
       if (!openai) {
         trace.observe('OpenAI not configured — using deterministic template insights');
@@ -253,8 +327,10 @@ export async function runReportAgent(input: {
         return;
       }
 
-      trace.action('Calling language model for adversarial client insights', {
+      trace.apiCall('POST', `${env.openaiBaseUrl || 'openai'}/chat/completions`, {
         model: env.openaiModel,
+        purpose: 'report title, summary, adversarial client insights',
+        temperature: 0.35,
       });
       try {
         const completion = await openai.chat.completions.create({
@@ -265,6 +341,10 @@ export async function runReportAgent(input: {
               role: 'system',
               content: `You are a senior NBS / carbon consultant agent. Write for a skeptical institutional client.
 Return JSON: { "title"?: string, "summary": string, "aiInsights": string (markdown), "reasoning": string (your internal chain-of-thought for the audit log, 5-10 short bullets) }.
+Rules for title/summary:
+- The approximate place identity is already known: use site.locationLabel / site.locationSubtitle.
+- summary MUST begin with that location phrase so the report is identifiable by place, then the carbon headline.
+- title may include the place if not already in the site name.
 Be rigorous: methane, permanence, leakage, MRV, what is missing for credits.`,
             },
             {
@@ -272,12 +352,18 @@ Be rigorous: methane, permanence, leakage, MRV, what is missing for credits.`,
               content: JSON.stringify(
                 {
                   site: reportPackage.site,
+                  locationHint: {
+                    label: reportPackage.site.locationLabel,
+                    subtitle: reportPackage.site.locationSubtitle,
+                  },
                   carbon: reportPackage.carbon,
                   areaBreakdown: reportPackage.areaBreakdown,
                   remoteSensing: reportPackage.remoteSensing,
                   computationOverview: reportPackage.computation.overview,
                   caveats: reportPackage.caveats,
                   qualityFlags: reportPackage.documentControl,
+                  defaultTitle: title,
+                  defaultSummary: summary,
                 },
                 null,
                 2
@@ -298,8 +384,28 @@ Be rigorous: methane, permanence, leakage, MRV, what is missing for credits.`,
         if (parsed.reasoning) {
           trace.thought('LLM agent reasoning', { reasoning: parsed.reasoning });
         }
-        title = parsed.title || title;
-        summary = parsed.summary || summary;
+        // Keep location-aware title if LLM drops the place
+        const llmTitle = parsed.title?.trim();
+        if (llmTitle) {
+          const loc = reportPackage.site.locationLabel || '';
+          const hasPlace =
+            !loc ||
+            llmTitle.toLowerCase().includes(loc.replace(/^near\s+/i, '').split(',')[0].toLowerCase()) ||
+            llmTitle.toLowerCase().includes(region.name.toLowerCase());
+          title = hasPlace ? llmTitle : `${llmTitle} · ${loc}`;
+        }
+        if (parsed.summary?.trim()) {
+          summary = composeReportSummary(
+            {
+              shortLabel: reportPackage.site.locationLabel || region.name,
+              subtitle: locationSubtitle || region.name,
+              coordinatesLabel: '',
+              source: 'user_name',
+              confidence: 'low',
+            },
+            parsed.summary.trim()
+          );
+        }
         aiInsights = parsed.aiInsights || buildTemplateInsights(reportPackage, trace);
         generatedBy = 'openai';
         trace.observe('LLM narrative ready', {

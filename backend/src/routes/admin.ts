@@ -210,6 +210,7 @@ router.patch('/organizations/:id', async (req, res) => {
         .object({
           maxRegions: z.number().int().min(0).optional(),
           maxReports: z.number().int().min(0).optional(),
+          maxAoiAreaHa: z.number().min(1).max(100_000).optional(),
           geeAnalysis: z.boolean().optional(),
           aiReports: z.boolean().optional(),
           exportPdf: z.boolean().optional(),

@@ -13,6 +13,8 @@ export interface PlanDefinition {
     maxRegions: number;
     /** Combined ground + reforestation report quota */
     maxReports: number;
+    /** Max single AOI size (ha) */
+    maxAoiAreaHa: number;
     geeAnalysis: boolean;
     aiReports: boolean;
     exportPdf: boolean;
@@ -31,6 +33,7 @@ export const PAID_PLANS: PlanDefinition[] = [
     features: {
       maxRegions: 25,
       maxReports: 50,
+      maxAoiAreaHa: 10_000,
       geeAnalysis: true,
       aiReports: true,
       exportPdf: true,
@@ -46,6 +49,7 @@ export const PAID_PLANS: PlanDefinition[] = [
     features: {
       maxRegions: 100,
       maxReports: 200,
+      maxAoiAreaHa: 25_000,
       geeAnalysis: true,
       aiReports: true,
       exportPdf: true,
@@ -61,6 +65,7 @@ export const PAID_PLANS: PlanDefinition[] = [
     features: {
       maxRegions: 500,
       maxReports: 1000,
+      maxAoiAreaHa: 50_000,
       geeAnalysis: true,
       aiReports: true,
       exportPdf: true,

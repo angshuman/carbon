@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
+import { ProductBadge } from '@/components/ProductBadge';
+import { PRODUCTS } from '@/lib/products';
 
 /**
- * Top-level product chooser — two primary directions for the platform.
+ * Product chooser — driven by PRODUCTS registry so new types appear automatically.
  */
 export default function HubPage() {
   return (
@@ -15,59 +17,57 @@ export default function HubPage() {
         </h1>
         <p className="text-slate-600 mt-2 max-w-2xl">
           Choose a product path. Each has its own workflow, agents, and deliverables.
+          Sites, analyses, and reports for every product also appear together under
+          the main tabs.
         </p>
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
-        <Link
-          href="/dashboard"
-          className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-brand-400 hover:shadow-md transition"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wide text-brand-700 mb-2">
-            Product 1
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 group-hover:text-brand-800">
-            Ground / land carbon analysis
-          </h2>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            Map an area of interest, auto-detect land cover with satellite data
-            (forest, wetland, grassland, cropland, mosaic), estimate sequestration,
-            review maps &amp; numbers, then generate audited reports.
-          </p>
-          <ul className="mt-4 text-sm text-slate-600 space-y-1 list-disc pl-5">
-            <li>Live land-cover ID + current carbon (Section A)</li>
-            <li>Plantable area &amp; forest conversion potential (Section B)</li>
-            <li>Review map, adjust numbers, approve, PDF reports</li>
-          </ul>
-          <div className="mt-6 text-brand-700 font-semibold text-sm">
-            Open ground analysis →
-          </div>
-        </Link>
+        {PRODUCTS.map((p, i) => (
+          <Link
+            key={p.id}
+            href={p.createHref}
+            className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-brand-400 hover:shadow-md transition"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Product {i + 1}
+              </span>
+              <ProductBadge productId={p.id} />
+            </div>
+            <h2 className={`text-xl font-bold text-slate-900 ${p.accentClass}`}>
+              {p.label}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              {p.description}
+            </p>
+            <div className={`mt-6 font-semibold text-sm ${p.accentClass}`}>
+              {p.createLabel} →
+            </div>
+          </Link>
+        ))}
+      </div>
 
-        <Link
-          href="/reforestation"
-          className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-emerald-500 hover:shadow-md transition"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700 mb-2">
-            Product 2
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 group-hover:text-emerald-800">
-            Reforestation &amp; offset planting
-          </h2>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-            For buyers who acquire land to plant forests and offset emissions.
-            Identify plantable area, set coverage or tree counts, choose species,
-            respect max stocking, and get a phased work plan.
-          </p>
-          <ul className="mt-4 text-sm text-slate-600 space-y-1 list-disc pl-5">
-            <li>Plantable capacity from satellite land cover</li>
-            <li>Coverage, tree counts, species, max stocking</li>
-            <li>Carbon projection + phased planting work plan</li>
-          </ul>
-          <div className="mt-6 text-emerald-700 font-semibold text-sm">
-            Open reforestation →
-          </div>
-        </Link>
+      <div className="mt-10 rounded-xl border border-slate-200 bg-slate-50 p-5">
+        <h2 className="font-semibold text-slate-800 mb-2">Unified workspace</h2>
+        <p className="text-sm text-slate-600 mb-3">
+          After you create work, find everything in one place — filtered by type if
+          you want:
+        </p>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/regions" className="text-brand-700 font-medium">
+            Sites →
+          </Link>
+          <Link href="/calculations" className="text-brand-700 font-medium">
+            Analyses →
+          </Link>
+          <Link href="/reports" className="text-brand-700 font-medium">
+            Reports →
+          </Link>
+          <Link href="/dashboard" className="text-brand-700 font-medium">
+            Dashboard →
+          </Link>
+        </div>
       </div>
     </AppShell>
   );
