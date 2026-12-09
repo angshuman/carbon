@@ -27,7 +27,7 @@ export const CROPLAND_META: LandTypeMeta = {
       rateTcPerHaYr: 0.35,
       rateLow: 0.05,
       rateHigh: 1.0,
-      notes: 'Requires verified practice change; not inferred from RS alone',
+      notes: 'Requires verified practice change; not inferred from remote sensing or latitude',
     },
   ],
   defaultUncertaintyFraction: 0.6,
@@ -42,8 +42,8 @@ export const croplandProvider: LandTypeProvider = {
   estimate(input: EstimateInput): ICalculationResult {
     // Conservative: mostly conventional unless user override
     const fractions = {
-      conventional_cropland: input.subtypeFractions?.conventional_cropland ?? 0.85,
-      improved_cropland: input.subtypeFractions?.improved_cropland ?? 0.15,
+      conventional_cropland: input.subtypeFractions?.conventional_cropland ?? 1,
+      improved_cropland: input.subtypeFractions?.improved_cropland ?? 0,
     };
     const { areaHa, projectionYears, includeMethaneNote, regionalOverrides } = input;
     const breakdown: ISubtypeBreakdown[] = [];

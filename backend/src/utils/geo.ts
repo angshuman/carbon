@@ -3,6 +3,8 @@
  * Uses spherical approximation for polygon area.
  */
 
+import type { IRegionGeometry } from '../models/Region';
+
 const EARTH_RADIUS_M = 6378137;
 
 function toRad(deg: number): number {
@@ -108,6 +110,58 @@ export function geometryBbox(geometry: {
     north = Math.max(north, v.lat);
   }
   return { west, south, east, north };
+}
+
+/**
+ * Strip Mongoose subdocument wrappers / extra keys so Earth Engine sees a
+ * plain GeoJSON Geometry. Passing a Mongoose object to ee.Geometry() encodes
+ * as an unnamed computed value and GEE returns:
+ *   Unknown reference to value named ''. Currently known value names are: [].
+ */
+export function toPlainGeometry(geometry: IRegionGeometry): IRegionGeometry {
+  const maybeDoc = geometry as unknown as { toJSON?: () => unknown };
+  const raw = JSON.parse(
+    JSON.stringify(
+      typeof maybeDoc.toJSON === 'function' ? maybeDoc.toJSON() : geometry
+    )
+  ) as { type?: string; coordinates?: unknown };
+
+  const type = raw?.type;
+  if (type !== 'Polygon' && type !== 'MultiPolygon') {
+    throw new Error(`Unsupported GeoJSON type for Earth Engine: ${String(type)}`);
+  }
+  if (raw.coordinates == null) {
+    throw new Error('Geometry is missing coordinates');
+  }
+
+  if (type === 'Polygon') {
+    return {
+      type,
+      coordinates: (raw.coordinates as number[][][]).map(closeRing),
+    };
+  }
+  return {
+    type,
+    coordinates: (raw.coordinates as number[][][][]).map((poly) =>
+      poly.map(closeRing)
+    ),
+  };
+}
+
+function closeRing(ring: number[][]): number[][] {
+  if (!Array.isArray(ring) || ring.length < 3) return ring;
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (
+    first &&
+    last &&
+    first[0] === last[0] &&
+    first[1] === last[1] &&
+    first.length === last.length
+  ) {
+    return ring;
+  }
+  return [...ring, [...first]];
 }
 
 export function squareAroundPoint(

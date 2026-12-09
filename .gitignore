@@ -62,4 +62,5 @@ data/
 
 # Optional tooling
 .vercel
+.railway/
 .eslintcache

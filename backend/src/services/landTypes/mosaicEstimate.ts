@@ -15,6 +15,9 @@ export function estimateMosaic(input: {
   includeMethaneNote: boolean;
   decision: LandCoverDecision;
   wetlandSubtypeFractions?: Record<string, number>;
+  forestSubtypeFractions?: Record<string, number>;
+  grasslandSubtypeFractions?: Record<string, number>;
+  croplandSubtypeFractions?: Record<string, number>;
   remoteSensingSummary?: Record<string, unknown>;
   regionalOverrides?: Record<string, number>;
 }): ICalculationResult {
@@ -25,6 +28,9 @@ export function estimateMosaic(input: {
     includeMethaneNote,
     decision,
     wetlandSubtypeFractions,
+    forestSubtypeFractions,
+    grasslandSubtypeFractions,
+    croplandSubtypeFractions,
     remoteSensingSummary,
     regionalOverrides,
   } = input;
@@ -54,7 +60,15 @@ export function estimateMosaic(input: {
       projectionYears,
       includeMethaneNote,
       subtypeFractions:
-        slug === 'wetland' ? wetlandSubtypeFractions : undefined,
+        slug === 'wetland'
+          ? wetlandSubtypeFractions
+          : slug === 'forest'
+            ? forestSubtypeFractions
+            : slug === 'grassland'
+              ? grasslandSubtypeFractions
+              : slug === 'cropland'
+                ? croplandSubtypeFractions
+                : undefined,
       regionalOverrides,
       remoteSensingSummary: {
         ...remoteSensingSummary,

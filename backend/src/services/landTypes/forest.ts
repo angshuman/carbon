@@ -14,15 +14,23 @@ import type {
 export const FOREST_META: LandTypeMeta = {
   slug: 'forest',
   name: 'Forest',
-  description: 'Tree-dominated systems (tropical, temperate, boreal proxies).',
+  description: 'Tree-dominated cover as classified by Dynamic World.',
   subtypes: [
+    {
+      slug: 'tree_cover',
+      label: 'Forest / tree cover',
+      rateTcPerHaYr: 1.5,
+      rateLow: 0.4,
+      rateHigh: 6.0,
+      notes: 'Dynamic World trees class. Climate biome is not inferred from latitude.',
+    },
     {
       slug: 'tropical_forest',
       label: 'Tropical / subtropical forest',
       rateTcPerHaYr: 2.5,
       rateLow: 0.5,
       rateHigh: 6.0,
-      notes: 'High NPP; deforestation risk dominates permanence',
+      notes: 'Only if assigned by the analyst — not inferred from latitude',
     },
     {
       slug: 'temperate_forest',
@@ -30,7 +38,7 @@ export const FOREST_META: LandTypeMeta = {
       rateTcPerHaYr: 1.5,
       rateLow: 0.4,
       rateHigh: 3.5,
-      notes: 'Managed stands vary widely with age and silviculture',
+      notes: 'Only if assigned by the analyst — not inferred from latitude',
     },
     {
       slug: 'boreal_forest',
@@ -38,7 +46,7 @@ export const FOREST_META: LandTypeMeta = {
       rateTcPerHaYr: 0.6,
       rateLow: 0.2,
       rateHigh: 1.5,
-      notes: 'Slow growth; large soil C stocks at risk from fire/thaw',
+      notes: 'Only if assigned by the analyst — not inferred from latitude',
     },
     {
       slug: 'woody_regrowth',
@@ -46,7 +54,7 @@ export const FOREST_META: LandTypeMeta = {
       rateTcPerHaYr: 2.0,
       rateLow: 0.5,
       rateHigh: 5.0,
-      notes: 'Often higher short-term rates during recovery',
+      notes: 'Only if assigned by the analyst — not inferred from latitude',
     },
   ],
   defaultUncertaintyFraction: 0.4,
@@ -54,45 +62,18 @@ export const FOREST_META: LandTypeMeta = {
     'Forest rates here are screening defaults, not inventory-grade growth & yield.',
     'Age class, species, and disturbance history dominate true sequestration.',
     'Harvest, fire, pests, and land-use change control permanence.',
+    'Tropical / temperate / boreal splits are not assigned from latitude.',
   ],
 };
-
-function pickFractions(
-  lat: number,
-  overrides?: Record<string, number>
-): Record<string, number> {
-  if (overrides && Object.keys(overrides).length) return normalize(overrides);
-  const abs = Math.abs(lat);
-  if (abs < 23.5) {
-    return normalize({
-      tropical_forest: 0.55,
-      woody_regrowth: 0.25,
-      temperate_forest: 0.15,
-      boreal_forest: 0.05,
-    });
-  }
-  if (abs < 50) {
-    return normalize({
-      temperate_forest: 0.55,
-      woody_regrowth: 0.25,
-      tropical_forest: 0.1,
-      boreal_forest: 0.1,
-    });
-  }
-  return normalize({
-    boreal_forest: 0.55,
-    temperate_forest: 0.25,
-    woody_regrowth: 0.15,
-    tropical_forest: 0.05,
-  });
-}
 
 export const forestProvider: LandTypeProvider = {
   meta: FOREST_META,
   estimate(input: EstimateInput): ICalculationResult {
-    const lat =
-      (input.remoteSensingSummary?.centroidLat as number | undefined) ?? 0;
-    const fractions = pickFractions(lat, input.subtypeFractions);
+    const fractions = normalize(
+      input.subtypeFractions && Object.keys(input.subtypeFractions).length
+        ? input.subtypeFractions
+        : { tree_cover: 1 }
+    );
     return aggregate(FOREST_META, input, fractions, 'forest_literature_rates_rs_extent');
   },
 };

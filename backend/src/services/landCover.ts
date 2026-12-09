@@ -102,9 +102,8 @@ export function classifyLandCover(
   let water_open = dw.water * 0.65; // open water remainder
   let other = 0;
 
-  // Latitude prior for wetland blue-carbon vs peat (logged only here)
   if (opts?.lat != null) {
-    reasoning.push(`AOI latitude ≈ ${opts.lat.toFixed(2)}° (used for ecological priors in subtype mix).`);
+    reasoning.push(`AOI centroid latitude ≈ ${opts.lat.toFixed(2)}°.`);
   }
 
   // Renormalize to sum 1
@@ -147,17 +146,23 @@ export function classifyLandCover(
   const second = ranked[1];
   const nonSeq =
     landClassFractions.built + landClassFractions.bare + landClassFractions.water_open;
+  const vegetated =
+    landClassFractions.wetland +
+    landClassFractions.forest +
+    landClassFractions.grassland +
+    landClassFractions.cropland;
 
   let primaryLandType: string;
   let primaryConfidence: number;
   let isMosaic = false;
 
-  // Decision tree with explicit thresholds
-  if (nonSeq >= 0.65 && top[1] < 0.2) {
+  // Only all-zero when almost none of the AOI is vegetated. Open water, built,
+  // and bare still get 0 rates inside mosaic; they must not wipe the rest.
+  if (vegetated < 0.15) {
     primaryLandType = 'non_sequestering';
     primaryConfidence = nonSeq;
     reasoning.push(
-      `Decision: non_sequestering — built/bare/open water dominate (${pct(nonSeq)}) with weak vegetated share.`
+      `Decision: non_sequestering — vegetated share is only ${pct(vegetated)} (built/bare/open water ${pct(nonSeq)}). Open water and bare soil do not get a sequestration rate.`
     );
   } else if (top[1] >= 0.45 && top[1] - second[1] >= 0.12) {
     primaryLandType = top[0];
@@ -181,14 +186,14 @@ export function classifyLandCover(
     );
   }
 
-  // Special case: strong wetland signal even if trees high (mangrove-like)
+  // Special case: strong wetland signal even if trees high (swamp / wet woodland)
   if (
     landClassFractions.wetland >= 0.25 &&
     landClassFractions.forest >= 0.2 &&
     primaryLandType === 'forest'
   ) {
     reasoning.push(
-      'Forest + wetland co-dominance — possible mangroves / swamp forest; elevating wetland pathway for wet fraction while retaining forest for tree canopy share.'
+      'Forest + wetland co-dominance — possible swamp forest or wet woodland; elevating wetland pathway for wet fraction while retaining forest for tree canopy share.'
     );
     // keep forest primary but mosaic if wetland large
     if (landClassFractions.wetland >= 0.3) {

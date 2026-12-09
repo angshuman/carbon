@@ -134,7 +134,7 @@ export async function runCalculationAgent(input: {
             path = 'mosaic';
             slug = 'mosaic';
             trace.decide(
-              'Upgrading forest→mosaic because wetland fraction ≥20% (possible swamp/mangrove mix)'
+              'Upgrading forest→mosaic because wetland fraction ≥20% (wet woodland mix)'
             );
           } else if (
             slug === 'wetland' &&
@@ -213,6 +213,9 @@ export async function runCalculationAgent(input: {
             includeMethaneNote,
             decision,
             wetlandSubtypeFractions: analysis.wetlandSubtypeFractions,
+            forestSubtypeFractions: analysis.forestSubtypeFractions,
+            grasslandSubtypeFractions: analysis.grasslandSubtypeFractions,
+            croplandSubtypeFractions: analysis.croplandSubtypeFractions,
             remoteSensingSummary: rsSummary,
             regionalOverrides,
           });
@@ -240,7 +243,13 @@ export async function runCalculationAgent(input: {
             subtypeFractions:
               pathway.slug === 'wetland'
                 ? analysis.wetlandSubtypeFractions
-                : undefined,
+                : pathway.slug === 'forest'
+                  ? analysis.forestSubtypeFractions
+                  : pathway.slug === 'grassland'
+                    ? analysis.grasslandSubtypeFractions
+                    : pathway.slug === 'cropland'
+                      ? analysis.croplandSubtypeFractions
+                      : undefined,
             remoteSensingSummary: rsSummary,
             regionalOverrides,
           });

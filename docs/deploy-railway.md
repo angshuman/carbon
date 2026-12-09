@@ -72,7 +72,7 @@ Use database name `carbon` (or any name; app uses whatever is in the URI path).
 |----------|-----------------|
 | `NODE_ENV` | `production` |
 | `PORT` | Leave unset — Railway sets this |
-| `MONGODB_URI` | Atlas URI from step 1 |
+| `MONGODB_URI` | Atlas URI from step 1 (local `MONGODB_URI_PROD` in `backend/.env` — never used by local npm/Docker) |
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `JWT_REFRESH_SECRET` | another `openssl rand -hex 32` |
 | `JWT_EXPIRES_IN` | `7d` |

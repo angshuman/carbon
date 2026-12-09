@@ -4,6 +4,10 @@ import { FormEvent, useEffect, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/lib/auth';
 import { api, AuthUser, BillingPlan, Organization } from '@/lib/api';
+import {
+  ChangePasswordCard,
+  UserManagement,
+} from '@/components/UserManagement';
 
 export default function OrgPage() {
   const { user, organization, refreshMe } = useAuth();
@@ -16,12 +20,6 @@ export default function OrgPage() {
   const [trialDays, setTrialDays] = useState(0);
   const [hasSubscription, setHasSubscription] = useState(false);
   const [billingBusy, setBillingBusy] = useState<string | null>(null);
-  const [invite, setInvite] = useState({
-    name: '',
-    email: '',
-    password: '',
-    role: 'analyst',
-  });
   const [licenseKey, setLicenseKey] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -69,20 +67,6 @@ export default function OrgPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function addUser(e: FormEvent) {
-    e.preventDefault();
-    setError('');
-    setMessage('');
-    try {
-      await api.addUser(invite);
-      setMessage('User added');
-      setInvite({ name: '', email: '', password: '', role: 'analyst' });
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed');
-    }
-  }
 
   async function activateLicense(e: FormEvent) {
     e.preventDefault();
@@ -330,76 +314,20 @@ export default function OrgPage() {
           )}
         </div>
 
-        {canBill && (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="font-semibold mb-3">Users</h2>
-              <ul className="divide-y divide-slate-100 text-sm">
-                {users.map((u) => (
-                  <li
-                    key={u.id || (u as unknown as { _id: string })._id}
-                    className="py-2 flex justify-between"
-                  >
-                    <span>
-                      {u.name}{' '}
-                      <span className="text-slate-400">({u.email})</span>
-                    </span>
-                    <span className="capitalize text-slate-500">{u.role}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <form
-              onSubmit={addUser}
-              className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
-            >
-              <h2 className="font-semibold">Add user</h2>
-              <input
-                required
-                placeholder="Name"
-                value={invite.name}
-                onChange={(e) => setInvite({ ...invite, name: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="email"
-                placeholder="Email"
-                value={invite.email}
-                onChange={(e) =>
-                  setInvite({ ...invite, email: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="password"
-                placeholder="Temp password"
-                value={invite.password}
-                onChange={(e) =>
-                  setInvite({ ...invite, password: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <select
-                value={invite.role}
-                onChange={(e) => setInvite({ ...invite, role: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="admin">Admin</option>
-                <option value="analyst">Analyst</option>
-                <option value="viewer">Viewer</option>
-              </select>
-              <button
-                type="submit"
-                className="px-3 py-2 rounded-lg bg-brand-600 text-white text-sm"
-              >
-                Add to organization
-              </button>
-            </form>
-          </div>
-        )}
+        <div className="space-y-6">
+          {canBill && user && (
+            <UserManagement
+              currentUser={user}
+              users={users}
+              seatsRemaining={seatsRemaining}
+              onChanged={() => {
+                setError('');
+                void load();
+              }}
+            />
+          )}
+          <ChangePasswordCard />
+        </div>
       </div>
     </AppShell>
   );

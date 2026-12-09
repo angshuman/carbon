@@ -23,7 +23,9 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      # Local compose Mongo only. Atlas (MONGODB_URI_PROD in backend/.env) is Railway-only.
       MONGODB_URI: mongodb://mongo:27017/carbon
+      MONGODB_URI_PROD: ""
       NODE_ENV: development
       GEE_PRIVATE_KEY_PATH: /app/secrets/gee-service-account.json
     volumes:

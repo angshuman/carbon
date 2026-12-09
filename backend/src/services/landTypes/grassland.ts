@@ -42,6 +42,7 @@ export const GRASSLAND_META: LandTypeMeta = {
   caveats: [
     'Grassland soil C is sensitive to grazing, fire, and climate; rates are screening defaults.',
     'Improved grazing may increase sequestration; overgrazing can reverse it.',
+    'Grass vs shrub follows Dynamic World; dry rangeland is not inferred from latitude.',
   ],
 };
 
@@ -50,9 +51,7 @@ export const grasslandProvider: LandTypeProvider = {
   estimate(input: EstimateInput): ICalculationResult {
     const fractions = normalize(
       input.subtypeFractions ?? {
-        mesic_grassland: 0.45,
-        dry_rangeland: 0.25,
-        shrubland: 0.3,
+        mesic_grassland: 1,
       }
     );
     return aggregate(input, fractions);

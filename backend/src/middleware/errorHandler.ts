@@ -18,10 +18,17 @@ export function errorHandler(
   }
 
   if (err instanceof ZodError) {
+    const details = err.flatten();
+    const fieldMsgs = Object.entries(details.fieldErrors).flatMap(([key, msgs]) =>
+      (msgs ?? []).map((msg) => `${key}: ${msg}`)
+    );
+    const formMsgs = details.formErrors ?? [];
+    const error =
+      [...fieldMsgs, ...formMsgs].join('; ') || 'Validation failed';
     res.status(400).json({
-      error: 'Validation failed',
+      error,
       code: 'VALIDATION_ERROR',
-      details: err.flatten(),
+      details,
     });
     return;
   }

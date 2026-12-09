@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { getApiUrl } from './apiUrl';
 
 export type UserRole = 'owner' | 'admin' | 'analyst' | 'viewer';
 
@@ -9,6 +9,28 @@ export interface AuthUser {
   role: UserRole;
   organizationId: string;
   isPlatformAdmin?: boolean;
+  isActive?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  fieldErrors?: Record<string, string[]>;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    fieldErrors?: Record<string, string[]>
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
 }
 
 export interface Organization {
@@ -237,20 +259,30 @@ async function request<T>(
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}/api${path}`, {
+  const res = await fetch(`${getApiUrl()}/api${path}`, {
     ...options,
     headers,
   });
 
   if (!res.ok) {
     let message = res.statusText;
+    let code: string | undefined;
+    let fieldErrors: Record<string, string[]> | undefined;
     try {
       const body = await res.json();
-      message = body.error || message;
+      code = body.code;
+      fieldErrors = body.details?.fieldErrors;
+      const fieldMsgs = fieldErrors
+        ? Object.entries(fieldErrors).flatMap(([key, msgs]) =>
+            (msgs ?? []).map((msg) => `${key}: ${msg}`)
+          )
+        : [];
+      message =
+        (fieldMsgs.length ? fieldMsgs.join('; ') : body.error) || message;
     } catch {
       /* ignore */
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status, code, fieldErrors);
   }
 
   if (res.status === 204) return undefined as T;
@@ -307,8 +339,31 @@ export const api = {
     password: string;
     role: string;
   }) =>
-    request('/organizations/current/users', {
+    request<{ user: AuthUser }>('/organizations/current/users', {
       method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  updateUser: (
+    id: string,
+    data: {
+      name?: string;
+      role?: string;
+      password?: string;
+      isActive?: boolean;
+    }
+  ) =>
+    request<{ user: AuthUser }>(`/organizations/current/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  removeUser: (id: string) =>
+    request<void>(`/organizations/current/users/${id}`, { method: 'DELETE' }),
+
+  changeMyPassword: (data: { currentPassword: string; password: string }) =>
+    request<{ ok: boolean }>('/auth/me/password', {
+      method: 'PATCH',
       body: JSON.stringify(data),
     }),
 
@@ -583,7 +638,7 @@ export const api = {
 
   downloadReportPdf: async (id: string) => {
     const token = getToken();
-    const res = await fetch(`${API_URL}/api/reports/${id}/pdf`, {
+    const res = await fetch(`${getApiUrl()}/api/reports/${id}/pdf`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error('PDF download failed');
@@ -666,7 +721,7 @@ export const api = {
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/reforestation/${id}/report/pdf`,
+      `${getApiUrl()}/api/reforestation/${id}/report/pdf`,
       { headers: token ? { Authorization: `Bearer ${token}` } : {} }
     );
     if (!res.ok) throw new Error('PDF download failed');

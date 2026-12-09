@@ -1,5 +1,5 @@
 import type { IRegionGeometry } from '../models/Region';
-import { isGeeConfigured } from './gee';
+import { isGeeConfigured, toEeGeometry } from './gee';
 
 /** Dynamic World label colors (Google standard) + carbon mapping */
 export const LAND_COVER_LEGEND: Array<{
@@ -158,7 +158,7 @@ async function fetchGeeMaps(geometry: IRegionGeometry): Promise<{
   classifiedUrl?: string;
 }> {
   const { ee } = await initEe();
-  const region = ee.Geometry(geometry);
+  const region = toEeGeometry(ee, geometry);
   const out: {
     trueColorBase64?: string;
     trueColorUrl?: string;

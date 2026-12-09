@@ -155,19 +155,11 @@ export function computeReforestationPotential(input: {
     constraints.push('High built cover — buffer zones and permits will reduce plantable area further');
   }
 
-  // Default species by site
-  const lat = Math.abs(input.lat ?? 0);
-  let speciesSlug = 'mixed_native_tropical';
-  if ((fr.wetland || 0) + (fr.water_open || 0) > 0.25) {
-    speciesSlug = 'mangrove';
-    notes.push('Wet site signal → default conversion scenario uses mangrove stocking');
-  } else if (lat >= 35 && lat < 55) {
-    speciesSlug = 'oak_mixed_temperate';
-  } else if (lat >= 55) {
-    speciesSlug = 'pine';
-  } else if (lat >= 23.5) {
-    speciesSlug = 'teak';
-  }
+  // Do not pick teak/oak/pine/mangrove from latitude or a wet-pixel prior.
+  const speciesSlug = 'mixed_native_tropical';
+  notes.push(
+    'Default conversion uses mixed native trees; species is not chosen from latitude.'
+  );
 
   const species = getSpecies(speciesSlug) || SPECIES_CATALOG[0];
   const plantedHa = plantableHa * (coveragePct / 100);

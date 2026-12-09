@@ -158,6 +158,25 @@ router.post('/refresh', async (req, res) => {
   }
 });
 
+router.patch('/me/password', authenticate, async (req, res) => {
+  const body = z
+    .object({
+      currentPassword: z.string().min(1, 'Current password is required'),
+      password: z.string().min(8, 'Password must be at least 8 characters'),
+    })
+    .parse(req.body);
+
+  const user = await User.findById(req.user!.id).select('+passwordHash');
+  if (!user || !user.isActive) throw new UnauthorizedError();
+  if (!(await user.comparePassword(body.currentPassword))) {
+    throw new AppError('Current password is incorrect', 400);
+  }
+
+  user.passwordHash = await hashPassword(body.password);
+  await user.save();
+  res.json({ ok: true });
+});
+
 router.get('/me', authenticate, async (req, res) => {
   const user = await User.findById(req.user!.id);
   if (!user) throw new UnauthorizedError();

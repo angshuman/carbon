@@ -15,8 +15,21 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const apiUrl =
+    process.env.NEXT_PUBLIC_API_URL ??
+    process.env.API_URL ??
+    'http://localhost:8000';
+  const runtimeEnv = JSON.stringify({ apiUrl }).replace(/</g, '\\u003c');
+
   return (
     <html lang="en">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__ENV=${runtimeEnv}`,
+          }}
+        />
+      </head>
       <body>
         <AuthProvider>{children}</AuthProvider>
       </body>

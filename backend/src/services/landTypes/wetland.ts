@@ -64,16 +64,13 @@ export const WETLAND_META: LandTypeMeta = {
     'Many wetlands emit CH₄; full climate impact requires GHG balance, not only CO₂ sequestration.',
     'Carbon credit issuance requires field validation and recognized standards (Verra, Gold Standard, etc.).',
     'Permanence risk: drainage, fire, sea-level rise, or land-use change can release stored carbon.',
+    'Mangrove, tidal marsh, seagrass, and peat are not Dynamic World classes; they stay at 0 unless a dedicated map is added. Flooded vegetation and water-margin map to freshwater marsh.',
   ],
 };
 
-/** Default mix when no GEE classification is available */
+/** Default mix when no GEE subtype split is provided — do not invent coastal types. */
 const DEFAULT_FRACTIONS: Record<string, number> = {
-  mangroves: 0.15,
-  tidal_salt_marshes: 0.2,
-  seagrasses: 0.1,
-  peatlands: 0.15,
-  freshwater_marshes: 0.4,
+  freshwater_marshes: 1,
 };
 
 function normalizeFractions(

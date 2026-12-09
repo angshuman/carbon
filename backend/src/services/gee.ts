@@ -3,6 +3,7 @@ import path from 'path';
 import { env } from '../config/env';
 import type { IRegionGeometry } from '../models/Region';
 import { AppError } from '../utils/errors';
+import { toPlainGeometry } from '../utils/geo';
 import { classifyLandCover, type LandCoverDecision } from './landCover';
 
 /**
@@ -20,6 +21,9 @@ export interface AoiLandCoverAnalysis {
   wetlandFraction: number;
   /** Wetland subtype mix when wetland area is present */
   wetlandSubtypeFractions: Record<string, number>;
+  forestSubtypeFractions: Record<string, number>;
+  grasslandSubtypeFractions: Record<string, number>;
+  croplandSubtypeFractions: Record<string, number>;
   features: {
     meanNdvi?: number;
     meanEvi?: number;
@@ -159,6 +163,15 @@ function eeEvaluate<T>(computed: {
   });
 }
 
+/** Build an EE Geometry from a stored AOI without Mongoose/encoder pitfalls. */
+export function toEeGeometry(ee: EeModule, geometry: IRegionGeometry) {
+  const plain = toPlainGeometry(geometry);
+  if (plain.type === 'Polygon') {
+    return ee.Geometry.Polygon(plain.coordinates);
+  }
+  return ee.Geometry.MultiPolygon(plain.coordinates);
+}
+
 /**
  * Identify land cover for any AOI (not wetland-assumed) via Dynamic World + Sentinel-2.
  */
@@ -204,7 +217,7 @@ async function liveLandCoverAnalyze(
   geometry: IRegionGeometry
 ): Promise<AoiLandCoverAnalysis> {
   const ee = await getEe();
-  const region = ee.Geometry(geometry);
+  const region = toEeGeometry(ee, geometry);
   const start = '2023-01-01';
   const end = '2025-12-31';
   const yearRange = `${start.slice(0, 4)}-${end.slice(0, 4)}`;
@@ -314,18 +327,21 @@ async function liveLandCoverAnalyze(
     { meanNdvi, meanNdwi, lat }
   );
 
-  const wetlandSubtypeFractions = deriveWetlandSubtypeFractions({
-    lat: Math.abs(lat),
-    water: decision.dynamicWorld.water,
-    flooded: decision.dynamicWorld.flooded_vegetation,
-    trees: decision.dynamicWorld.trees,
-    grass: decision.dynamicWorld.grass,
-    scrub: decision.dynamicWorld.shrub_and_scrub,
-    crops: decision.dynamicWorld.crops,
-    bare: decision.dynamicWorld.bare,
-    meanNdvi,
-    meanNdwi,
-  });
+  const { fractions: wetlandSubtypeFractions, note: wetlandSubtypeNote } =
+    deriveWetlandSubtypeFractions({
+      water: decision.dynamicWorld.water,
+      flooded: decision.dynamicWorld.flooded_vegetation,
+    });
+  const { fractions: grasslandSubtypeFractions, note: grasslandSubtypeNote } =
+    deriveGrasslandSubtypeFractions({
+      grass: decision.dynamicWorld.grass,
+      shrub: decision.dynamicWorld.shrub_and_scrub,
+    });
+  const forestSubtypeFractions = { tree_cover: 1 };
+  const croplandSubtypeFractions = {
+    conventional_cropland: 1,
+    improved_cropland: 0,
+  };
 
   const inundationFrequency = clamp01(
     decision.dynamicWorld.water * 0.6 +
@@ -337,6 +353,9 @@ async function liveLandCoverAnalyze(
     decision,
     wetlandFraction: decision.wetlandFraction,
     wetlandSubtypeFractions,
+    forestSubtypeFractions,
+    grasslandSubtypeFractions,
+    croplandSubtypeFractions,
     features: {
       meanNdvi: meanNdvi != null ? round4(meanNdvi) : undefined,
       meanEvi: meanEvi != null ? round4(meanEvi) : undefined,
@@ -357,76 +376,64 @@ async function liveLandCoverAnalyze(
       'Live GEE land-cover identification (Dynamic World + Sentinel-2) — land type is detected, not assumed.',
       `Primary classification: ${decision.primaryLandType} (confidence ${(decision.primaryConfidence * 100).toFixed(1)}%).`,
       ...decision.reasoning.slice(0, 6),
+      wetlandSubtypeNote,
+      grasslandSubtypeNote,
+      'Forest area is Dynamic World trees as one class — tropical/temperate/boreal are not inferred from latitude.',
+      'Cropland is conventional unless the analyst sets improved practices; RS cannot see management.',
       'Carbon rates remain literature screening defaults applied to RS-derived extents.',
     ],
   };
 }
 
-function deriveWetlandSubtypeFractions(input: {
-  lat: number;
-  water: number;
-  flooded: number;
-  trees: number;
+/**
+ * Map wetland *subtypes* from Dynamic World classes we actually queried.
+ * DW has water / flooded_vegetation / trees — not mangrove, seagrass, tidal, or peat.
+ * Trees stay in the forest class; they are not re-labeled as mangroves.
+ */
+function deriveGrasslandSubtypeFractions(input: {
   grass: number;
-  scrub: number;
-  crops: number;
-  bare: number;
-  meanNdvi?: number;
-  meanNdwi?: number;
-}): Record<string, number> {
-  const tropical = input.lat < 25;
-  const coastalWet = input.water + input.flooded;
-
-  let mangroves = tropical ? 0.2 + input.trees * 0.35 + coastalWet * 0.2 : 0.02;
-  let tidal = tropical
-    ? 0.1 + input.flooded * 0.25 + input.grass * 0.15
-    : 0.15 + input.flooded * 0.3 + input.grass * 0.15;
-  let seagrass = coastalWet > 0.25 ? input.water * 0.45 : input.water * 0.15;
-  let peat = !tropical
-    ? 0.15 + input.scrub * 0.2 + (input.meanNdvi != null && input.meanNdvi > 0.4 ? 0.1 : 0)
-    : 0.05 + input.scrub * 0.1;
-  let fresh =
-    0.2 +
-    input.flooded * 0.25 +
-    input.grass * 0.2 +
-    input.crops * 0.05 +
-    (input.meanNdwi != null && input.meanNdwi > 0 ? 0.05 : 0);
-
-  if (!tropical) mangroves *= 0.15;
-  if (input.lat > 50) {
-    peat += 0.15;
-    mangroves *= 0.05;
-    seagrass *= 0.3;
-  }
-
-  return normalize({
-    mangroves,
-    tidal_salt_marshes: tidal,
-    seagrasses: seagrass,
-    peatlands: peat,
-    freshwater_marshes: fresh,
-  });
-}
-
-function normalize(fractions: Record<string, number>): Record<string, number> {
-  const out: Record<string, number> = {};
-  let sum = 0;
-  for (const [k, v] of Object.entries(fractions)) {
-    const x = Math.max(0, v);
-    out[k] = x;
-    sum += x;
-  }
-  if (sum <= 0) {
+  shrub: number;
+}): { fractions: Record<string, number>; note: string } {
+  const grass = Math.max(0, input.grass);
+  const shrub = Math.max(0, input.shrub) * 0.65;
+  const mass = grass + shrub;
+  if (mass <= 1e-6) {
     return {
-      mangroves: 0.1,
-      tidal_salt_marshes: 0.2,
-      seagrasses: 0.1,
-      peatlands: 0.2,
-      freshwater_marshes: 0.4,
+      fractions: { mesic_grassland: 1, dry_rangeland: 0, shrubland: 0 },
+      note: 'No grass/shrub signal — grassland subtypes not allocated.',
     };
   }
-  for (const k of Object.keys(out)) out[k] = round4(out[k] / sum);
-  return out;
+  return {
+    fractions: {
+      mesic_grassland: grass / mass,
+      shrubland: shrub / mass,
+      dry_rangeland: 0,
+    },
+    note: `Grassland subtypes follow Dynamic World: grass ${((grass / mass) * 100).toFixed(0)}% → grassland, shrub ${((shrub / mass) * 100).toFixed(0)}% → shrubland. Dry rangeland is not a DW class, so it is left at 0.`,
+  };
+}
+
+function deriveWetlandSubtypeFractions(input: {
+  water: number;
+  flooded: number;
+}): { fractions: Record<string, number>; note: string } {
+  const flooded = Math.max(0, input.flooded);
+  const waterMargin = Math.max(0, input.water) * 0.35;
+  const wetlandMass = flooded + waterMargin;
+  const hasWetland = wetlandMass > 1e-6;
+
+  return {
+    fractions: {
+      mangroves: 0,
+      tidal_salt_marshes: 0,
+      seagrasses: 0,
+      peatlands: 0,
+      freshwater_marshes: hasWetland ? 1 : 0,
+    },
+    note: hasWetland
+      ? `Wetland subtypes follow Dynamic World classes, not climate priors: flooded vegetation ${(flooded * 100).toFixed(1)}% + water-margin ${(waterMargin * 100).toFixed(1)}% of AOI → freshwater marsh. Mangrove, tidal marsh, seagrass, and peat are not DW classes, so they are left at 0.`
+      : 'No flooded-vegetation or water-margin signal — no wetland subtypes allocated.',
+  };
 }
 
 function num(v: number | null | undefined): number | undefined {

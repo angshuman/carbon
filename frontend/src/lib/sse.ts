@@ -1,6 +1,5 @@
 import type { ReasoningLogEntry } from './api';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { getApiUrl } from './apiUrl';
 
 export type SseHandlers = {
   onLog?: (entry: ReasoningLogEntry, meta: { runId?: string; agent?: string }) => void;
@@ -21,7 +20,7 @@ export async function postSse(
   const token =
     typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
 
-  const res = await fetch(`${API_URL}/api${path}`, {
+  const res = await fetch(`${getApiUrl()}/api${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
