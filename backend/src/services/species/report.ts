@@ -125,9 +125,9 @@ ${paLines}
     disclaimer: result.disclaimer,
     charts: {
       categorySlices: [
-        { label: 'CR', value: cr, color: '#be123c' },
-        { label: 'EN', value: en, color: '#c2410c' },
-        { label: 'VU', value: vu, color: '#ca8a04' },
+        { label: 'CR', value: cr, color: '#57534e' },
+        { label: 'EN', value: en, color: '#78716c' },
+        { label: 'VU', value: vu, color: '#a8a29e' },
       ],
       ringBars: result.rings.map((r) => ({
         label: `${r.radiusKm} km`,

@@ -189,12 +189,26 @@ router.get(
       'Content-Disposition',
       `attachment; filename="species-screening-${project._id}.pdf"`
     );
+    const q = req.query as Record<string, unknown>;
+    const catRaw = String(q.categories || 'CR,EN,VU');
+    const categories = catRaw
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((c): c is 'CR' | 'EN' | 'VU' =>
+        c === 'CR' || c === 'EN' || c === 'VU'
+      );
+    const truthy = (v: unknown) => v === '1' || v === 'true';
     const doc = buildSpeciesPdf(
       project.report.title,
       project.report.summary,
       project.report.bodyMarkdown,
       org.name || 'Organization',
-      project.report.package as Parameters<typeof buildSpeciesPdf>[4]
+      project.report.package as Parameters<typeof buildSpeciesPdf>[4],
+      {
+        categories: categories.length ? categories : ['CR', 'EN', 'VU'],
+        includeSources: truthy(q.sources),
+        includeLegal: truthy(q.legal),
+      }
     );
     doc.pipe(res);
     doc.end();

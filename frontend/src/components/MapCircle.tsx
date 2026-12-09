@@ -26,7 +26,7 @@ L.Icon.Default.mergeOptions({
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
 });
 
-export const RING_COLORS = ['#334155', '#0369a1', '#78716c'];
+export const RING_COLORS = ['#57534e', '#78716c', '#a8a29e'];
 
 export type ProtectedSiteMarker = {
   name: string;

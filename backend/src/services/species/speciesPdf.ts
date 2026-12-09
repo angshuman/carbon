@@ -75,12 +75,35 @@ type Ctx = {
   title: string;
 };
 
+export type IucnCat = 'CR' | 'EN' | 'VU';
+
+export type SpeciesPdfOptions = {
+  categories?: IucnCat[];
+  includeSources?: boolean;
+  includeLegal?: boolean;
+};
+
+const CAT_LABEL: Record<IucnCat, string> = {
+  CR: 'Critically Endangered',
+  EN: 'Endangered',
+  VU: 'Vulnerable',
+};
+
+function parseCats(categories?: IucnCat[]): IucnCat[] {
+  const allowed: IucnCat[] = ['CR', 'EN', 'VU'];
+  const picked = (categories || allowed).filter((c): c is IucnCat =>
+    allowed.includes(c)
+  );
+  return picked.length ? picked : allowed;
+}
+
 export function buildSpeciesPdf(
   title: string,
   summary: string,
   bodyMarkdown: string,
   orgName: string,
-  pkg?: SpeciesPdfPackage
+  pkg?: SpeciesPdfPackage,
+  options: SpeciesPdfOptions = {}
 ): PDFKit.PDFDocument {
   const doc = new PDFDocument({
     margin: 0,
@@ -126,14 +149,18 @@ export function buildSpeciesPdf(
       .join('  ·  ')
   );
 
+  const cats = parseCats(options.categories);
+  const includeSources = Boolean(options.includeSources);
+  const includeLegal = Boolean(options.includeLegal);
+  const allSpecies = pkg?.species || [];
+  const species = allSpecies.filter((s) => cats.includes(s.cat as IucnCat));
+  const countFor = (cat: IucnCat) => species.filter((s) => s.cat === cat).length;
+
   sectionHead(ctx, 'Summary');
-  const t = pkg?.totals || {};
   const place = pkg?.site?.locationLabel || pkg?.site?.name || 'the site';
   const outer = radii[radii.length - 1];
-  const short =
-    t.species != null
-      ? `${t.species} threatened species (CR ${t.CR ?? 0}, EN ${t.EN ?? 0}, VU ${t.VU ?? 0}) recorded within ${outer ?? '—'} km of ${place}. ${t.protectedAreas ?? 0} nearby protected sites.`
-      : (summary || '').replace(/\s*Occurrence-based screening[^.]*\./i, '').trim();
+  const catBits = cats.map((c) => `${c} ${countFor(c)}`).join(', ');
+  const short = `${species.length} threatened species (${catBits}) recorded within ${outer ?? '—'} km of ${place}. ${pkg?.protectedAreas?.length ?? pkg?.totals?.protectedAreas ?? 0} nearby protected sites.`;
   doc
     .fontSize(9)
     .fillColor('#334155')
@@ -147,54 +174,40 @@ export function buildSpeciesPdf(
   drawKpiRow(ctx, [
     {
       label: 'Threatened taxa',
-      value: String(t.species ?? pkg?.species?.length ?? 0),
-      sub: `within ${radii[radii.length - 1] ?? '—'} km`,
+      value: String(species.length),
+      sub: `within ${outer ?? '—'} km`,
     },
-    {
-      label: 'Critically Endangered',
-      value: String(t.CR ?? 0),
-      sub: 'IUCN CR',
-    },
-    {
-      label: 'Endangered',
-      value: String(t.EN ?? 0),
-      sub: 'IUCN EN',
-    },
-    {
-      label: 'Vulnerable',
-      value: String(t.VU ?? 0),
-      sub: 'IUCN VU',
-    },
+    ...cats.map((c) => ({
+      label: CAT_LABEL[c],
+      value: String(countFor(c)),
+      sub: `IUCN ${c}`,
+    })),
   ]);
 
   if (pkg?.rings?.length) {
     sectionHead(ctx, 'Concentric buffers');
-    drawRingTable(ctx, pkg.rings);
+    drawRingTable(ctx, pkg.rings, cats);
     drawRingBars(ctx, pkg.rings);
   }
 
-  for (const cat of ['CR', 'EN', 'VU'] as const) {
-    const rows = (pkg?.species || []).filter((s) => s.cat === cat);
-    const label =
-      cat === 'CR'
-        ? 'Critically Endangered'
-        : cat === 'EN'
-          ? 'Endangered'
-          : 'Vulnerable';
-    sectionHead(ctx, `${label} (${rows.length})`);
+  for (const cat of cats) {
+    const rows = species.filter((s) => s.cat === cat);
+    sectionHead(ctx, `${CAT_LABEL[cat]} (${rows.length})`);
     if (!rows.length) {
       para(ctx, 'None in this snapshot for the outer radius.');
       continue;
     }
     for (const s of rows.slice(0, 50)) {
-      const src = s.sources
-        .slice(0, 2)
-        .map((x) => x.title)
-        .join('; ');
+      const src =
+        includeSources
+          ? s.sources
+              .slice(0, 2)
+              .map((x) => x.title)
+              .join('; ')
+          : '';
       bullet(
         ctx,
-        `${s.canonical} (${s.className || 'taxon'}) — first at ${s.innermostKm} km · ${s.occurrenceCount} GBIF India records${src ? ` · ${src}` : ''}`,
-        cat === 'CR' ? '#9f1239' : cat === 'EN' ? '#c2410c' : '#ca8a04'
+        `${s.canonical} (${s.className || 'taxon'}) — first at ${s.innermostKm} km · ${s.occurrenceCount} GBIF India records${src ? ` · ${src}` : ''}`
       );
     }
     if (rows.length > 50) {
@@ -207,6 +220,45 @@ export function buildSpeciesPdf(
     for (const p of pkg.protectedAreas.slice(0, 40)) {
       bullet(ctx, `${p.name} (${p.kind}) — ${p.distanceKm} km`);
     }
+  }
+
+  if (includeSources) {
+    sectionHead(ctx, 'Sources');
+    if (pkg?.sources?.length) {
+      for (const s of pkg.sources) {
+        bullet(
+          ctx,
+          `${s.name} — ${s.role}. License: ${s.license}${s.url ? ` · ${s.url}` : ''}`
+        );
+      }
+    } else {
+      para(ctx, 'GBIF threatened-species occurrences and OpenStreetMap protected-site names.');
+    }
+    if (pkg?.datasetsUsed?.length) {
+      para(
+        ctx,
+        `GBIF datasets in this AOI (${pkg.datasetsUsed.length}): ${pkg.datasetsUsed
+          .slice(0, 12)
+          .map((d) => d.title)
+          .join('; ')}${pkg.datasetsUsed.length > 12 ? '…' : ''}`
+      );
+    }
+  }
+
+  if (includeLegal) {
+    sectionHead(ctx, 'Legal notes');
+    para(
+      ctx,
+      pkg?.disclaimer ||
+        'Occurrence-based screening of GBIF threatened-species records and OSM protected-site centers. Absence of records is not absence of species.'
+    );
+    if (pkg?.documentControl?.notFor?.length) {
+      para(ctx, `Not a substitute for: ${pkg.documentControl.notFor.join(' · ')}.`);
+    }
+    para(
+      ctx,
+      'Uses India GBIF occurrences with IUCN categories CR, EN, or VU (CC0 and CC BY only) and OSM protected-site names (ODbL). Does not use IUCN range polygons, WDPA, KBA, or IBAT.'
+    );
   }
 
   finalizePages(ctx);
@@ -391,13 +443,15 @@ function drawKpiRow(
 
 function drawRingTable(
   ctx: Ctx,
-  rings: NonNullable<SpeciesPdfPackage['rings']>
+  rings: NonNullable<SpeciesPdfPackage['rings']>,
+  cats: IucnCat[] = ['CR', 'EN', 'VU']
 ) {
+  const catHead = cats.join(' / ');
   const heads: Array<[string, number]> = [
     ['Radius', 70],
     ['Species', 70],
     ['New in ring', 80],
-    ['CR / EN / VU', 110],
+    [catHead, 110],
     ['OSM sites', 70],
     ['Area', CONTENT_W - 400],
   ];
@@ -424,7 +478,7 @@ function drawRingTable(
       `${r.radiusKm} km`,
       String(r.speciesCount),
       String(r.newSpeciesCount),
-      `${r.byCategory.CR} / ${r.byCategory.EN} / ${r.byCategory.VU}`,
+      cats.map((c) => String(r.byCategory[c] ?? 0)).join(' / '),
       String(r.protectedAreaCount),
       r.areaHa != null ? `${Math.round(r.areaHa).toLocaleString()} ha` : '—',
     ];
