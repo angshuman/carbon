@@ -87,6 +87,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+              <Link
+                href="/org"
+                className={`nav-pill ${
+                  pathname.startsWith('/org') ? 'nav-pill-active' : 'hover:bg-paper'
+                }`}
+              >
+                Organization
+              </Link>
               {user.isPlatformAdmin && (
                 <Link
                   href="/admin"
