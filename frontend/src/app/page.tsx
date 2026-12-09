@@ -16,7 +16,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen">
       <div className="max-w-4xl mx-auto px-4 py-20 text-center">
-        <p className="inline-block text-xs font-semibold tracking-widest uppercase mb-4 px-2 py-1 rounded-md border-2 border-ink bg-butter">
+        <p className="inline-block text-xs font-semibold tracking-widest uppercase mb-4 px-2 py-1 rounded-md border border-line bg-butter">
           Nature-based carbon screening
         </p>
         <h1 className="text-4xl md:text-5xl font-semibold text-ink tracking-tight mb-4">

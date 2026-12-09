@@ -6,7 +6,8 @@
   color-scheme: light;
   --paper: #f3eee4;
   --cream: #fffaf3;
-  --ink: #1a1814;
+  --ink: #3f3a33;
+  --line: #c9beb0;
 }
 
 body {
@@ -21,43 +22,43 @@ h2,
 
 @layer components {
   .card {
-    @apply bg-cream border-2 border-ink rounded-lg shadow-neo;
+    @apply bg-cream border border-line rounded-lg shadow-neo;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-md border-2 border-ink bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-neo-sm transition-transform disabled:opacity-50;
+    @apply inline-flex items-center justify-center rounded-md border border-line bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-neo-sm transition-transform disabled:opacity-50;
   }
   .btn-primary:hover:not(:disabled) {
     transform: translate(1px, 1px);
-    box-shadow: 1px 1px 0 0 #1a1814;
+    box-shadow: 1px 1px 0 0 #e4dace;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-md border-2 border-ink bg-cream px-4 py-2 text-sm font-semibold text-ink shadow-neo-sm transition-transform disabled:opacity-50;
+    @apply inline-flex items-center justify-center rounded-md border border-line bg-cream px-4 py-2 text-sm font-semibold text-ink shadow-neo-sm transition-transform disabled:opacity-50;
   }
   .btn-secondary:hover:not(:disabled) {
     @apply bg-butter;
     transform: translate(1px, 1px);
-    box-shadow: 1px 1px 0 0 #1a1814;
+    box-shadow: 1px 1px 0 0 #e4dace;
   }
 
   .field {
-    @apply w-full rounded-md border-2 border-ink bg-cream px-3 py-2 text-sm text-ink;
+    @apply w-full rounded-md border border-line bg-cream px-3 py-2 text-sm text-ink;
   }
   .field:focus {
-    @apply outline-none bg-white;
-    box-shadow: 2px 2px 0 0 #1a1814;
+    @apply outline-none bg-white border-brand-600;
+    box-shadow: 1px 2px 0 0 #e4dace;
   }
 
   .alert-error {
-    @apply text-sm text-red-800 bg-red-50 border-2 border-ink rounded-md px-3 py-2;
+    @apply text-sm text-red-800 bg-red-50 border border-line rounded-md px-3 py-2;
   }
 
   .nav-pill {
-    @apply px-3 py-1.5 rounded-md text-sm font-semibold border-2 border-transparent text-ink/70;
+    @apply px-3 py-1.5 rounded-md text-sm font-semibold border border-transparent text-ink/70;
   }
   .nav-pill-active {
-    @apply bg-butter text-ink border-ink shadow-neo-sm;
+    @apply bg-butter text-ink border-line shadow-neo-sm;
   }
 }
 
@@ -195,5 +196,5 @@ h2,
 
 /* Legend under map */
 .map-draw-legend {
-  @apply absolute left-2 bottom-2 z-[1000] bg-cream border-2 border-ink rounded-md shadow-neo-sm px-3 py-2 text-xs text-ink space-y-1;
+  @apply absolute left-2 bottom-2 z-[1000] bg-cream border border-line rounded-md shadow-neo-sm px-3 py-2 text-xs text-ink space-y-1;
 }

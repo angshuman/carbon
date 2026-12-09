@@ -187,7 +187,7 @@ export function LiveAgentLog({
   }
 
   return (
-    <div className="rounded-lg border-2 border-ink bg-slate-950 text-slate-200 overflow-hidden shadow-neo">
+    <div className="rounded-lg border border-line bg-slate-950 text-slate-200 overflow-hidden shadow-neo">
       <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/80">
         <div className="font-semibold text-sm text-slate-100 flex items-center gap-2 font-mono">
           {live ? (

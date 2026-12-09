@@ -65,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b-2 border-ink bg-cream sticky top-0 z-40">
+      <header className="border-b border-line bg-cream sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link
@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href="/admin"
                   className={`nav-pill ${
                     pathname.startsWith('/admin')
-                      ? 'bg-sage text-ink border-ink shadow-neo-sm'
+                      ? 'bg-sage text-ink border-line shadow-neo-sm'
                       : 'hover:bg-paper'
                   }`}
                 >
@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="text-xs text-ink/60">
                 {organization?.name}
                 {organization?.licenseTier ? (
-                  <span className="ml-1 rounded-md border-2 border-ink bg-sage px-1.5 py-0.5 capitalize text-[10px] font-semibold">
+                  <span className="ml-1 rounded-md border border-line bg-sage px-1.5 py-0.5 capitalize text-[10px] font-semibold">
                     {organization.licenseTier}
                   </span>
                 ) : null}
@@ -138,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={p.id}
               href={p.createHref}
-              className={`text-[11px] px-2 py-0.5 rounded-md border-2 border-ink font-semibold ${p.badgeClass} hover:translate-x-px hover:translate-y-px transition-transform`}
+              className={`text-[11px] px-2 py-0.5 rounded-md border border-line font-semibold ${p.badgeClass} hover:translate-x-px hover:translate-y-px transition-transform`}
               title={p.description}
             >
               + {p.createLabel}

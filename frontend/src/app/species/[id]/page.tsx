@@ -290,7 +290,7 @@ export default function SpeciesDetailPage() {
             <h1 className="text-2xl font-bold">{displayTitle}</h1>
             <ProductBadge productId="species_screening" />
             {dirty && (
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-ink bg-butter border-2 border-ink px-1.5 py-0.5 rounded-md">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-ink bg-butter border border-line px-1.5 py-0.5 rounded-md">
                 Selection changed
               </span>
             )}
@@ -331,7 +331,7 @@ export default function SpeciesDetailPage() {
             </button>
           )}
           {project?.report && !canPdf && (
-            <span className="px-4 py-2 rounded-md border-2 border-ink bg-paper text-ink/50 text-sm">
+            <span className="px-4 py-2 rounded-md border border-line bg-paper text-ink/50 text-sm">
               PDF (upgrade to download)
             </span>
           )}
@@ -397,7 +397,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r1}
                 onChange={(e) => setR1(Number(e.target.value))}
-                className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm">
@@ -416,7 +416,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r2}
                 onChange={(e) => setR2(Number(e.target.value))}
-                className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm flex items-center gap-2 pb-2">
@@ -444,7 +444,7 @@ export default function SpeciesDetailPage() {
                   max={50}
                   value={r3}
                   onChange={(e) => setR3(Number(e.target.value))}
-                  className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
+                  className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
                 />
               </label>
             )}
@@ -483,7 +483,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {dirty && project?.report && (
-        <p className="mb-4 text-sm text-ink bg-butter border-2 border-ink rounded-md px-3 py-2">
+        <p className="mb-4 text-sm text-ink bg-butter border border-line rounded-md px-3 py-2">
           Point, radii, or name changed. The tables below are from the last run.
           Click <span className="font-medium">Apply and rerun</span> to regenerate
           the report and PDF from this selection.
@@ -619,7 +619,7 @@ export default function SpeciesDetailPage() {
             className="relative w-full max-w-2xl card my-8"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b-2 border-ink px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <h2 id="species-legal-title" className="text-lg font-semibold text-slate-900">
                 Sources & legal notes
               </h2>

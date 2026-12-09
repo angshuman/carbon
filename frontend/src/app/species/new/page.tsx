@@ -143,7 +143,7 @@ export default function NewSpeciesPage() {
               step={1}
               value={r1}
               onChange={(e) => setR1(Number(e.target.value))}
-              className="mt-1 block w-28 rounded-md border-2 border-ink bg-cream px-2 py-1.5 text-sm"
+              className="mt-1 block w-28 rounded-md border border-line bg-cream px-2 py-1.5 text-sm"
             />
           </label>
           <label className="text-sm">
@@ -155,7 +155,7 @@ export default function NewSpeciesPage() {
               step={1}
               value={r2}
               onChange={(e) => setR2(Number(e.target.value))}
-              className="mt-1 block w-28 rounded-md border-2 border-ink bg-cream px-2 py-1.5 text-sm"
+              className="mt-1 block w-28 rounded-md border border-line bg-cream px-2 py-1.5 text-sm"
             />
           </label>
           <label className="text-sm flex items-center gap-2 pb-2">
@@ -176,7 +176,7 @@ export default function NewSpeciesPage() {
                 step={1}
                 value={r3}
                 onChange={(e) => setR3(Number(e.target.value))}
-                className="mt-1 block w-28 rounded-md border-2 border-ink bg-cream px-2 py-1.5 text-sm"
+                className="mt-1 block w-28 rounded-md border border-line bg-cream px-2 py-1.5 text-sm"
               />
             </label>
           )}

@@ -29,15 +29,15 @@ export function ProductFilter({
             key={c.id}
             type="button"
             onClick={() => onChange(c.id)}
-            className={`text-xs px-2.5 py-1 rounded-md border-2 font-semibold transition ${
+            className={`text-xs px-2.5 py-1 rounded-md border font-semibold transition ${
               active
-                ? 'bg-ink text-cream border-ink shadow-neo-sm'
-                : 'bg-cream text-ink/70 border-ink hover:bg-butter'
+                ? 'bg-butter text-ink border-line shadow-neo-sm'
+                : 'bg-cream text-ink/70 border-line hover:bg-butter'
             }`}
           >
             {c.label}
             {count != null ? (
-              <span className={`ml-1 ${active ? 'text-cream/70' : 'text-ink/50'}`}>
+              <span className="ml-1 text-ink/50">
                 {count}
               </span>
             ) : null}

@@ -35,8 +35,8 @@ export default function LoginPage() {
         </p>
         <h1 className="text-3xl font-semibold text-ink mb-1">Sign in</h1>
         <p className="text-sm text-ink/60 mb-6">
-          Demo: <code className="text-xs bg-butter border border-ink px-1 rounded">admin@acme.demo</code> /{' '}
-          <code className="text-xs bg-butter border border-ink px-1 rounded">demo1234</code>
+          Demo: <code className="text-xs bg-butter border border-line px-1 rounded">admin@acme.demo</code> /{' '}
+          <code className="text-xs bg-butter border border-line px-1 rounded">demo1234</code>
         </p>
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block">

@@ -352,7 +352,7 @@ export default function MapDraw({
             <form> (new region / reforestation). Nested forms are invalid HTML
             and the Search button would submit the parent form instead of geocoding.
           */}
-          <div className="flex gap-0 rounded-md bg-cream border-2 border-ink overflow-hidden shadow-neo-sm">
+          <div className="flex gap-0 rounded-md bg-cream border border-line overflow-hidden shadow-neo-sm">
             <input
               type="search"
               value={query}

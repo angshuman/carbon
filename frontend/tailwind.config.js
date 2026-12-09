@@ -6,7 +6,8 @@ module.exports = {
       colors: {
         paper: '#F3EEE4',
         cream: '#FFFAF3',
-        ink: '#1A1814',
+        ink: '#3F3A33',
+        line: '#C9BEB0',
         butter: '#F0DC8C',
         sage: '#D7E4C8',
         brand: {
@@ -27,8 +28,8 @@ module.exports = {
         display: ['var(--font-display)', 'Georgia', 'serif'],
       },
       boxShadow: {
-        neo: '3px 3px 0 0 #1A1814',
-        'neo-sm': '2px 2px 0 0 #1A1814',
+        neo: '2px 3px 0 0 #E4DACE',
+        'neo-sm': '1px 2px 0 0 #E4DACE',
       },
     },
   },

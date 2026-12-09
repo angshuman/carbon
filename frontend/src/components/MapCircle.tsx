@@ -197,7 +197,7 @@ export default function MapCircle({
     <div className="relative overflow-hidden card">
       {enableSearch && !readOnly && (
         <div className="absolute z-[500] top-3 left-3 right-3 md:right-auto md:w-[360px]">
-          <div className="flex gap-0 rounded-md bg-cream border-2 border-ink overflow-hidden shadow-neo-sm">
+          <div className="flex gap-0 rounded-md bg-cream border border-line overflow-hidden shadow-neo-sm">
             <input
               type="search"
               value={query}

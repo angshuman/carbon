@@ -89,7 +89,7 @@ export default function DashboardPage() {
               <Link
                 key={p.id}
                 href={p.createHref}
-                className="flex items-start gap-3 rounded-md border-2 border-ink/20 p-3 hover:border-ink hover:bg-paper transition"
+                className="flex items-start gap-3 rounded-md border border-line p-3 hover:bg-paper transition"
               >
                 <ProductBadge productId={p.id} />
                 <div>

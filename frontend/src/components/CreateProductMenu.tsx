@@ -24,7 +24,7 @@ export function CreateProductMenu({
         <Link
           key={p.id}
           href={p.createHref}
-          className={`px-3 py-2 rounded-md border-2 border-ink text-sm font-semibold shadow-neo-sm hover:translate-x-px hover:translate-y-px ${p.badgeClass}`}
+          className={`px-3 py-2 rounded-md border border-line text-sm font-semibold shadow-neo-sm hover:translate-x-px hover:translate-y-px ${p.badgeClass}`}
           title={p.description}
         >
           + {p.createLabel}
