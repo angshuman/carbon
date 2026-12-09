@@ -59,6 +59,7 @@ temp/
 
 # Docker volumes / local data
 data/
+backend/datasets/species/.cache/
 
 # Optional tooling
 .vercel

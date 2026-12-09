@@ -727,6 +727,66 @@ export const api = {
     if (!res.ok) throw new Error('PDF download failed');
     return res.blob();
   },
+
+  speciesDataset: () =>
+    request<{
+      ready: boolean;
+      version?: string;
+      counts?: Record<string, number>;
+      error?: string;
+    }>('/species/dataset'),
+
+  listSpeciesScreenings: () =>
+    request<{ projects: SpeciesScreening[] }>('/species'),
+
+  getSpeciesScreening: (id: string) =>
+    request<{ project: SpeciesScreening }>(`/species/${id}`),
+
+  createSpeciesScreening: (data: {
+    name: string;
+    description?: string;
+    lat: number;
+    lng: number;
+    radiiKm: number[];
+    locationLabel?: string;
+  }) =>
+    request<{ project: SpeciesScreening }>('/species', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  updateSpeciesScreening: (
+    id: string,
+    data: {
+      name?: string;
+      lat?: number;
+      lng?: number;
+      radiiKm?: number[];
+      locationLabel?: string;
+    }
+  ) =>
+    request<{ project: SpeciesScreening }>(`/species/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  downloadSpeciesReportPdf: async (id: string) => {
+    const token = getToken();
+    const res = await fetch(`${getApiUrl()}/api/species/${id}/report/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      let message = 'PDF download failed';
+      try {
+        const j = (await res.json()) as { error?: string };
+        if (j.error) message = j.error;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(message);
+    }
+    return res.blob();
+  },
 };
 
 export interface TreeSpecies {
@@ -751,6 +811,31 @@ export interface ReforestationProject {
   intent?: Record<string, unknown>;
   requirements?: Record<string, unknown>;
   actionPlan?: Record<string, unknown>;
+  report?: {
+    title: string;
+    summary: string;
+    bodyMarkdown: string;
+    package?: Record<string, unknown>;
+    generatedAt?: string;
+  };
+  reasoningRuns?: ReasoningRun[];
+  errorMessage?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SpeciesScreening {
+  _id: string;
+  name: string;
+  description?: string;
+  status: string;
+  radiiKm: number[];
+  areaHa?: number;
+  locationLabel?: string;
+  datasetVersion?: string;
+  center?: { type: string; coordinates: [number, number] };
+  geometry?: { type: string; coordinates: unknown };
+  result?: Record<string, unknown>;
   report?: {
     title: string;
     summary: string;

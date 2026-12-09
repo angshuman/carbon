@@ -74,7 +74,7 @@ export default function SitesPage() {
           <h1 className="text-2xl font-bold">Sites</h1>
           <p className="text-sm text-slate-500 mt-0.5">
             All areas of interest across product types — ground AOIs, reforestation
-            projects, and future products.
+            projects, and India species screenings.
           </p>
         </div>
         <CreateProductMenu />

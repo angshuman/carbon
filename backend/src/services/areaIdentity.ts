@@ -100,6 +100,7 @@ export function isCustomSiteName(name?: string): boolean {
   if (!name?.trim()) return false;
   const n = name.trim();
   if (isGenericName(n) || isCoarseMetroLabel(n)) return false;
+  if (/\bspecies screening\b/i.test(n)) return false;
   if (n.includes(',')) return false;
   if (
     /\b(project|restoration|parcel|phase|farm|plot|offset|pilot|trial|plantation|reserve)\b/i.test(

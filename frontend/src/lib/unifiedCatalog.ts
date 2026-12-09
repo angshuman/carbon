@@ -13,6 +13,7 @@ import {
   type Region,
   type Report,
   type ReforestationProject,
+  type SpeciesScreening,
 } from '@/lib/api';
 import {
   PRODUCTS,
@@ -29,15 +30,19 @@ export type ProductDataBundle = {
   calculations: Calculation[];
   reports: Report[];
   reforestation: ReforestationProject[];
+  species: SpeciesScreening[];
 };
 
 export async function fetchProductDataBundle(): Promise<ProductDataBundle> {
-  const [r, c, rep, rf] = await Promise.all([
+  const [r, c, rep, rf, sp] = await Promise.all([
     api.listRegions().catch(() => ({ regions: [] as Region[] })),
     api.listCalculations().catch(() => ({ calculations: [] as Calculation[] })),
     api.listReports().catch(() => ({ reports: [] as Report[] })),
     api.listReforestationProjects().catch(() => ({
       projects: [] as ReforestationProject[],
+    })),
+    api.listSpeciesScreenings().catch(() => ({
+      projects: [] as SpeciesScreening[],
     })),
   ]);
   return {
@@ -45,6 +50,7 @@ export async function fetchProductDataBundle(): Promise<ProductDataBundle> {
     calculations: c.calculations || [],
     reports: rep.reports || [],
     reforestation: rf.projects || [],
+    species: sp.projects || [],
   };
 }
 
@@ -96,6 +102,19 @@ const siteAdapters: Record<
       href: `/reforestation/${p._id}`,
       updatedAt: p.updatedAt || p.createdAt,
     })),
+  species_screening: (b) =>
+    b.species.map((p) => ({
+      id: p._id,
+      productId: 'species_screening',
+      name: p.name,
+      subtitle:
+        p.locationLabel ||
+        (p.radiiKm?.length ? `${p.radiiKm.join('/')} km` : p.status),
+      areaHa: p.areaHa,
+      status: p.status,
+      href: `/species/${p._id}`,
+      updatedAt: p.updatedAt || p.createdAt,
+    })),
 };
 
 const analysisAdapters: Record<
@@ -142,6 +161,28 @@ const analysisAdapters: Record<
           updatedAt: p.updatedAt || p.createdAt,
         };
       }),
+  species_screening: (b) =>
+    b.species
+      .filter((p) => p.status !== 'draft')
+      .map((p) => {
+        const totals = p.result as
+          | { species?: unknown[]; rings?: Array<{ speciesCount?: number }> }
+          | undefined;
+        const n = Array.isArray(totals?.species)
+          ? totals!.species!.length
+          : totals?.rings?.[totals.rings.length - 1]?.speciesCount;
+        return {
+          id: p._id,
+          productId: 'species_screening' as const,
+          title: p.name,
+          subtitle: p.radiiKm?.length ? `Radii ${p.radiiKm.join('/')} km` : undefined,
+          status: p.status,
+          metricLabel: 'threatened taxa',
+          metricValue: n != null ? String(n) : '—',
+          href: `/species/${p._id}`,
+          updatedAt: p.updatedAt || p.createdAt,
+        };
+      }),
 };
 
 const reportAdapters: Record<
@@ -174,6 +215,19 @@ const reportAdapters: Record<
         summary: p.report?.summary,
         status: 'ready',
         href: `/reforestation/${p._id}`,
+        updatedAt: p.report?.generatedAt || p.updatedAt,
+        sourceId: p._id,
+      })),
+  species_screening: (b) =>
+    b.species
+      .filter((p) => p.report?.generatedAt || p.report?.title)
+      .map((p) => ({
+        id: p._id,
+        productId: 'species_screening' as const,
+        title: p.report?.title || p.name,
+        summary: p.report?.summary,
+        status: p.status === 'ready' ? 'ready' : p.status,
+        href: `/species/${p._id}`,
         updatedAt: p.report?.generatedAt || p.updatedAt,
         sourceId: p._id,
       })),

@@ -179,6 +179,57 @@ function closeRing(ring: number[][]): number[][] {
   return [...ring, [...first]];
 }
 
+/** Approximate India bbox including islands (screening gate, not a political boundary). */
+export const INDIA_BBOX = {
+  south: 6.5,
+  west: 68.0,
+  north: 35.7,
+  east: 97.5,
+} as const;
+
+export function isPointInIndiaBbox(lat: number, lng: number): boolean {
+  return (
+    lat >= INDIA_BBOX.south &&
+    lat <= INDIA_BBOX.north &&
+    lng >= INDIA_BBOX.west &&
+    lng <= INDIA_BBOX.east
+  );
+}
+
+/** Area of a circle in hectares (spherical Earth, radius in km). */
+export function circleAreaHa(radiusKm: number): number {
+  const r = Math.max(0, radiusKm) * 1000;
+  return (Math.PI * r * r) / 10000;
+}
+
+/** GeoJSON polygon approximating a geodesic circle (lng/lat, closed ring). */
+export function circlePolygon(
+  lng: number,
+  lat: number,
+  radiusKm: number,
+  steps = 64
+): { type: 'Polygon'; coordinates: number[][][] } {
+  const n = Math.max(8, steps);
+  const ring: number[][] = [];
+  const latRad = toRad(lat);
+  const angular = radiusKm / (EARTH_RADIUS_M / 1000);
+  for (let i = 0; i <= n; i++) {
+    const bearing = (2 * Math.PI * i) / n;
+    const lat2 = Math.asin(
+      Math.sin(latRad) * Math.cos(angular) +
+        Math.cos(latRad) * Math.sin(angular) * Math.cos(bearing)
+    );
+    const lng2 =
+      toRad(lng) +
+      Math.atan2(
+        Math.sin(bearing) * Math.sin(angular) * Math.cos(latRad),
+        Math.cos(angular) - Math.sin(latRad) * Math.sin(lat2)
+      );
+    ring.push([(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI]);
+  }
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
 export function squareAroundPoint(
   lng: number,
   lat: number,

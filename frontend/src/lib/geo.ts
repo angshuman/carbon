@@ -73,6 +73,27 @@ export function maxHalfSideKmForAreaHa(maxHa: number): number {
   return Math.max(0.1, Math.round((sideKm / 2) * 10) / 10);
 }
 
+export const INDIA_BBOX = {
+  south: 6.5,
+  west: 68.0,
+  north: 35.7,
+  east: 97.5,
+} as const;
+
+export function isPointInIndiaBbox(lat: number, lng: number): boolean {
+  return (
+    lat >= INDIA_BBOX.south &&
+    lat <= INDIA_BBOX.north &&
+    lng >= INDIA_BBOX.west &&
+    lng <= INDIA_BBOX.east
+  );
+}
+
+export function circleAreaHa(radiusKm: number): number {
+  const r = Math.max(0, radiusKm) * 1000;
+  return (Math.PI * r * r) / 10000;
+}
+
 export function formatAreaHa(ha: number): string {
   if (!Number.isFinite(ha)) return '—';
   if (ha >= 1000) return `${ha.toLocaleString(undefined, { maximumFractionDigits: 0 })} ha`;

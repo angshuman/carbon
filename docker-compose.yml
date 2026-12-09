@@ -41,7 +41,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/carbon
       MONGODB_URI_PROD: ""
       # Browser calls API on host-mapped port
-      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001
       # Path inside the container (see volume below)
       GEE_PRIVATE_KEY_PATH: /app/secrets/gee-service-account.json
     volumes:

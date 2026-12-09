@@ -9,7 +9,7 @@
  * List pages (dashboard, sites, analyses, reports) iterate this catalog.
  */
 
-export type ProductId = 'ground_analysis' | 'reforestation';
+export type ProductId = 'ground_analysis' | 'reforestation' | 'species_screening';
 
 export interface ProductDefinition {
   id: ProductId;
@@ -57,6 +57,20 @@ export const PRODUCTS: ProductDefinition[] = [
     createLabel: 'New reforestation project',
     siteListHref: '/reforestation',
     analysisListHref: '/reforestation',
+    reportListHref: '/reports',
+  },
+  {
+    id: 'species_screening',
+    label: 'Endangered species (India)',
+    shortLabel: 'Species',
+    description:
+      'Point + radii screening of threatened species recorded in India, with sources on every report.',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+    accentClass: 'text-slate-700',
+    createHref: '/species/new',
+    createLabel: 'New species screening',
+    siteListHref: '/species',
+    analysisListHref: '/species',
     reportListHref: '/reports',
   },
 ];

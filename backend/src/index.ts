@@ -84,9 +84,24 @@ async function main() {
 
   const app = express();
   app.use(helmet());
+  const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
   app.use(
     cors({
-      origin: env.corsOrigins,
+      origin(origin, cb) {
+        if (!origin) {
+          cb(null, true);
+          return;
+        }
+        if (env.corsOrigins.includes(origin)) {
+          cb(null, true);
+          return;
+        }
+        if (env.isDev && localDevOrigin.test(origin)) {
+          cb(null, true);
+          return;
+        }
+        cb(null, false);
+      },
       credentials: true,
     })
   );

@@ -23,7 +23,8 @@ export const env = {
     'dev-refresh-secret-change-in-production!!'
   ),
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '30d',
-  corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
+  corsOrigins: (process.env.CORS_ORIGINS ??
+    'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),

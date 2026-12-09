@@ -22,7 +22,9 @@ const mainNav = [
     label: 'Sites',
     // Sites list + ground region detail + reforestation project list/detail
     match: (path: string) =>
-      path.startsWith('/regions') || path.startsWith('/reforestation'),
+      path.startsWith('/regions') ||
+      path.startsWith('/reforestation') ||
+      path.startsWith('/species'),
   },
   {
     href: '/calculations',

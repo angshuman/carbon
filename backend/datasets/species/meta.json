@@ -1,0 +1,60 @@
+{
+  "version": "2026-12-09",
+  "builtAt": "2026-12-09T13:57:10.976Z",
+  "country": "IN",
+  "cellSizeDeg": 0.05,
+  "categories": [
+    "CR",
+    "EN",
+    "VU"
+  ],
+  "licensesIncluded": [
+    "CC0_1_0",
+    "CC_BY_4_0"
+  ],
+  "licensesExcluded": [
+    "CC_BY_NC_4_0"
+  ],
+  "query": {
+    "country": "IN",
+    "hasCoordinate": true,
+    "hasGeospatialIssue": false,
+    "occurrenceStatus": "PRESENT",
+    "iucnRedListCategory": [
+      "CR",
+      "EN",
+      "VU"
+    ]
+  },
+  "counts": {
+    "species": 1165,
+    "sampledPoints": 97859,
+    "occurrenceCountReported": 458161,
+    "cells": 9147,
+    "datasets": 236,
+    "protectedAreas": 1020
+  },
+  "sources": [
+    {
+      "name": "GBIF — Global Biodiversity Information Facility",
+      "url": "https://www.gbif.org/",
+      "license": "CC0 / CC BY 4.0 (record-level; NC records excluded)",
+      "role": "Threatened species occurrence points for India",
+      "citation": "GBIF.org (2026-12-09) GBIF Occurrence Search. Country=IN, IUCN CR/EN/VU, CC0+CC BY, hasCoordinate, no geospatial issues."
+    },
+    {
+      "name": "IUCN Red List categories (named taxa only)",
+      "url": "https://www.iucnredlist.org/",
+      "license": "IUCN allows unrestricted use of Red List Categories associated with named taxa. Spatial range data are not used.",
+      "role": "CR / EN / VU labels via GBIF iucnRedListCategory"
+    },
+    {
+      "name": "OpenStreetMap",
+      "url": "https://www.openstreetmap.org/copyright",
+      "license": "ODbL 1.0",
+      "role": "Named protected-area centers in India (not WDPA)",
+      "citation": "© OpenStreetMap contributors"
+    }
+  ],
+  "disclaimer": "Occurrence-based screening, not IUCN range maps, WDPA, or IBAT. Absence of records is not absence of species. Sampling is biased (birds via eBird dominate). Not for IFC PS6 / World Bank ESS6 / TNFD official screening."
+}
