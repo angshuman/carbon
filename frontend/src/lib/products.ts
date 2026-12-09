@@ -21,6 +21,8 @@ export interface ProductDefinition {
   /** Tailwind-friendly classes for badges */
   badgeClass: string;
   accentClass: string;
+  /** Filled CTA matching the type chip */
+  ctaClass: string;
   /** Primary “create” entry */
   createHref: string;
   createLabel: string;
@@ -38,7 +40,8 @@ export const PRODUCTS: ProductDefinition[] = [
     description:
       'Detect land cover, estimate current sequestration, review, and generate client reports.',
     badgeClass: 'bg-sky-200 text-ink',
-    accentClass: 'text-brand-700',
+    accentClass: 'text-sky-800',
+    ctaClass: 'bg-sky-200 text-ink',
     createHref: '/regions/new',
     createLabel: 'New ground AOI',
     siteListHref: '/regions',
@@ -52,7 +55,8 @@ export const PRODUCTS: ProductDefinition[] = [
     description:
       'Plantable capacity, species plan, growth×survival carbon, and planting reports.',
     badgeClass: 'bg-sage text-ink',
-    accentClass: 'text-emerald-700',
+    accentClass: 'text-emerald-800',
+    ctaClass: 'bg-sage text-ink',
     createHref: '/reforestation/new',
     createLabel: 'New reforestation project',
     siteListHref: '/reforestation',
@@ -66,7 +70,8 @@ export const PRODUCTS: ProductDefinition[] = [
     description:
       'Point + radii screening of threatened species recorded in India, with sources on every report.',
     badgeClass: 'bg-butter text-ink',
-    accentClass: 'text-slate-700',
+    accentClass: 'text-ink',
+    ctaClass: 'bg-butter text-ink',
     createHref: '/species/new',
     createLabel: 'New species screening',
     siteListHref: '/species',

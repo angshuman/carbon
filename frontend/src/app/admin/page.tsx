@@ -24,6 +24,7 @@ export default function PlatformAdminPage() {
   const [edit, setEdit] = useState<Record<string, Partial<AdminOrgRow>>>({});
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerBusy, setPartnerBusy] = useState(false);
+  const [health, setHealth] = useState<Record<string, string>>({});
 
   async function load(search = q) {
     setError('');
@@ -34,6 +35,12 @@ export default function PlatformAdminPage() {
       ]);
       setStats(s);
       setOrgs(list.organizations);
+      try {
+        const h = await api.health();
+        setHealth(h.services);
+      } catch {
+        setHealth({});
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load admin data');
     }
@@ -176,6 +183,48 @@ export default function PlatformAdminPage() {
           {error}
         </p>
       )}
+
+      <section className="card p-5 mb-6">
+        <h2 className="font-semibold mb-3">Integrations</h2>
+        <ul className="space-y-2 text-sm">
+          <li className="flex justify-between">
+            <span>Google Earth Engine</span>
+            <span
+              className={
+                health.gee === 'live' || health.gee === 'configured'
+                  ? 'text-brand-700'
+                  : 'text-amber-600'
+              }
+            >
+              {health.gee || '…'}
+            </span>
+          </li>
+          <li className="flex justify-between">
+            <span>OpenAI</span>
+            <span
+              className={
+                health.openai === 'configured'
+                  ? 'text-brand-700'
+                  : 'text-amber-600'
+              }
+            >
+              {health.openai || '…'}
+            </span>
+          </li>
+          <li className="flex justify-between">
+            <span>Stripe</span>
+            <span
+              className={
+                health.stripe === 'configured'
+                  ? 'text-brand-700'
+                  : 'text-slate-400'
+              }
+            >
+              {health.stripe || '…'}
+            </span>
+          </li>
+        </ul>
+      </section>
 
       {/* Grant by email */}
       <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/40 p-5">

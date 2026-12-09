@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
 import { ProductBadge } from '@/components/ProductBadge';
 import { useAuth } from '@/lib/auth';
-import { api } from '@/lib/api';
 import { PRODUCTS } from '@/lib/products';
 import {
   fetchProductDataBundle,
@@ -18,15 +17,9 @@ import {
 export default function DashboardPage() {
   const { organization } = useAuth();
   const [bundle, setBundle] = useState<ProductDataBundle | null>(null);
-  const [health, setHealth] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    Promise.all([fetchProductDataBundle(), api.health()])
-      .then(([data, h]) => {
-        setBundle(data);
-        setHealth(h.services);
-      })
-      .catch(console.error);
+    fetchProductDataBundle().then(setBundle).catch(console.error);
   }, []);
 
   const sites = bundle ? toUnifiedSites(bundle) : [];
@@ -81,95 +74,59 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6 mb-8">
-        <div className="card p-5">
-          <h2 className="font-semibold mb-3">Start new work</h2>
-          <div className="space-y-2">
-            {PRODUCTS.map((p) => (
-              <Link
-                key={p.id}
-                href={p.createHref}
-                className="flex items-start gap-3 rounded-md border border-line p-3 hover:bg-paper transition"
+      <div className="card p-6 mb-8">
+        <div className="text-center mb-6">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            Start new work
+          </h2>
+          <p className="text-sm text-ink/60 mt-1">Pick a workflow and go.</p>
+        </div>
+        <div className="grid sm:grid-cols-3 gap-4">
+          {PRODUCTS.map((p) => (
+            <Link
+              key={p.id}
+              href={p.createHref}
+              className="flex flex-col items-center text-center rounded-md border border-line bg-paper/60 p-5 hover:bg-butter/50 hover:translate-y-px transition"
+            >
+              <ProductBadge productId={p.id} />
+              <h3 className="mt-3 font-display text-lg font-semibold text-ink leading-snug">
+                {p.createLabel}
+              </h3>
+              <p className="mt-2 text-xs text-ink/60 leading-relaxed flex-1">
+                {p.description}
+              </p>
+              <span
+                className={`inline-flex items-center justify-center mt-4 w-full rounded-md border border-line px-4 py-2 text-sm font-semibold shadow-neo-sm ${p.ctaClass}`}
               >
-                <ProductBadge productId={p.id} />
-                <div>
-                  <div className={`text-sm font-medium ${p.accentClass}`}>
-                    {p.createLabel}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {p.description}
-                  </div>
-                </div>
-              </Link>
-            ))}
+                Start →
+              </span>
+            </Link>
+          ))}
+        </div>
+        {(latestGround || latestReforest) && (
+          <div className="mt-5 pt-3 border-t border-line text-center text-xs text-ink/50 space-y-1">
+            {latestGround?.result && (
+              <div>
+                Latest ground:{' '}
+                <strong className="text-ink/70">
+                  {latestGround.result.annualSequestrationTco2e.toFixed(1)} t
+                  CO₂e/yr
+                </strong>
+              </div>
+            )}
+            {latestReforest?.actionPlan && (
+              <div>
+                Latest reforestation plan ready ·{' '}
+                <Link
+                  href={`/reforestation/${latestReforest._id}`}
+                  className="text-ink font-semibold underline underline-offset-2"
+                >
+                  open
+                </Link>
+              </div>
+            )}
           </div>
-        </div>
-
-        <div className="card p-5">
-          <h2 className="font-semibold mb-3">Integrations</h2>
-          <ul className="space-y-2 text-sm">
-            <li className="flex justify-between">
-              <span>Google Earth Engine</span>
-              <span
-                className={
-                  health.gee === 'live' || health.gee === 'configured'
-                    ? 'text-brand-700'
-                    : 'text-amber-600'
-                }
-              >
-                {health.gee || '…'}
-              </span>
-            </li>
-            <li className="flex justify-between">
-              <span>OpenAI</span>
-              <span
-                className={
-                  health.openai === 'configured'
-                    ? 'text-brand-700'
-                    : 'text-amber-600'
-                }
-              >
-                {health.openai || '…'}
-              </span>
-            </li>
-            <li className="flex justify-between">
-              <span>Stripe</span>
-              <span
-                className={
-                  health.stripe === 'configured'
-                    ? 'text-brand-700'
-                    : 'text-slate-400'
-                }
-              >
-                {health.stripe || '…'}
-              </span>
-            </li>
-          </ul>
-          {(latestGround || latestReforest) && (
-            <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-1">
-              {latestGround?.result && (
-                <div>
-                  Latest ground:{' '}
-                  <strong>
-                    {latestGround.result.annualSequestrationTco2e.toFixed(1)} t
-                    CO₂e/yr
-                  </strong>
-                </div>
-              )}
-              {latestReforest?.actionPlan && (
-                <div>
-                  Latest reforestation plan ready ·{' '}
-                  <Link
-                    href={`/reforestation/${latestReforest._id}`}
-                    className="text-emerald-700"
-                  >
-                    open
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">

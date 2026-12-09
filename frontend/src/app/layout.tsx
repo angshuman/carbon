@@ -1,19 +1,13 @@
 import type { Metadata } from 'next';
-import { Fraunces, Outfit } from 'next/font/google';
+import { Source_Sans_3 } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw/dist/leaflet.draw.css';
 
-const outfit = Outfit({
+const sourceSans = Source_Sans_3({
   subsets: ['latin'],
   variable: '--font-sans',
-  display: 'swap',
-});
-
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  variable: '--font-display',
   display: 'swap',
 });
 
@@ -35,7 +29,7 @@ export default function RootLayout({
   const runtimeEnv = JSON.stringify({ apiUrl }).replace(/</g, '\\u003c');
 
   return (
-    <html lang="en" className={`${outfit.variable} ${fraunces.variable}`}>
+    <html lang="en" className={sourceSans.variable}>
       <head>
         <script
           dangerouslySetInnerHTML={{

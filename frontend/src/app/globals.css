@@ -16,8 +16,9 @@ body {
 
 h1,
 h2,
+h3,
 .font-display {
-  font-family: var(--font-display), Georgia, serif;
+  @apply font-semibold tracking-tight;
 }
 
 @layer components {
