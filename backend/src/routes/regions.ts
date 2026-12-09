@@ -5,8 +5,14 @@ import { Organization } from '../models/Organization';
 import { authenticate, requireRoles } from '../middleware/auth';
 import { requireValidLicense } from '../middleware/license';
 import { AppError, NotFoundError } from '../utils/errors';
-import { polygonAreaHa, polygonCentroid, squareAroundPoint } from '../utils/geo';
+import {
+  distanceMeters,
+  polygonAreaHa,
+  polygonCentroid,
+  squareAroundPoint,
+} from '../utils/geo';
 import { geocodeSearch } from '../services/geocode';
+import { refreshPlaceDerivedName } from '../services/areaIdentity';
 import {
   assertAoiAreaAllowed,
   maxAoiAreaHaForOrg,
@@ -140,17 +146,35 @@ router.post(
           }
         : undefined;
 
+    let name = body.name;
+    const externalRefs = { ...(body.externalRefs || {}) };
+    if (centroid) {
+      const refreshed = await refreshPlaceDerivedName({
+        currentName: body.name,
+        lat: centroid[1],
+        lng: centroid[0],
+        areaHa,
+        addressHint: externalRefs.address,
+      });
+      if (refreshed.replaced) {
+        name = refreshed.name;
+        if (refreshed.identity.fullAddress) {
+          externalRefs.address = refreshed.identity.fullAddress;
+        }
+      }
+    }
+
     const region = await Region.create({
       organizationId: req.user!.organizationId,
       createdBy: req.user!.id,
-      name: body.name,
+      name,
       description: body.description,
       landType: body.landType,
       geometry,
       center,
       areaHa,
       source: body.source,
-      externalRefs: body.externalRefs,
+      externalRefs,
       tags: body.tags ?? [],
       metadata: body.metadata,
     });
@@ -190,10 +214,39 @@ router.patch(
       const org = await Organization.findById(req.user!.organizationId);
       const areaHa = polygonAreaHa(body.geometry);
       assertAoiAreaAllowed(areaHa, org);
+      const prevCenter = region.center?.coordinates as
+        | [number, number]
+        | undefined;
       region.geometry = body.geometry;
       region.areaHa = areaHa;
       const c = polygonCentroid(body.geometry);
       if (c) region.center = { type: 'Point', coordinates: c };
+      if (body.name === undefined && c) {
+        const shift =
+          prevCenter && prevCenter.length >= 2
+            ? distanceMeters(prevCenter, c)
+            : undefined;
+        const refreshed = await refreshPlaceDerivedName({
+          currentName: region.name,
+          lat: c[1],
+          lng: c[0],
+          areaHa,
+          addressHint: region.externalRefs?.address,
+          centroidShiftMeters: shift,
+        });
+        if (refreshed.replaced) {
+          region.name = refreshed.name;
+          if (refreshed.identity.fullAddress) {
+            if (!region.externalRefs) {
+              region.externalRefs = {
+                address: refreshed.identity.fullAddress,
+              };
+            } else {
+              region.externalRefs.address = refreshed.identity.fullAddress;
+            }
+          }
+        }
+      }
     }
     await region.save();
     res.json({ region });

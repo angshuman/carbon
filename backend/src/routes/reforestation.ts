@@ -5,7 +5,8 @@ import { Region } from '../models/Region';
 import { authenticate, requireRoles } from '../middleware/auth';
 import { requireValidLicense } from '../middleware/license';
 import { AppError, NotFoundError } from '../utils/errors';
-import { polygonAreaHa } from '../utils/geo';
+import { polygonAreaHa, polygonCentroid } from '../utils/geo';
+import { refreshPlaceDerivedName } from '../services/areaIdentity';
 import { assertAoiAreaAllowed } from '../config/aoiLimits';
 import { listSpecies } from '../services/reforestation/speciesCatalog';
 import { runRequirementsAgent } from '../services/reforestation/requirementsAgent';
@@ -120,16 +121,28 @@ router.post(
     // re-check so oversized legacy AOIs cannot start new GEE-heavy projects.
     assertAoiAreaAllowed(areaHa, org);
 
+    let name = body.name;
+    const centroid = polygonCentroid(geometry);
+    if (centroid) {
+      const refreshed = await refreshPlaceDerivedName({
+        currentName: body.name,
+        lat: centroid[1],
+        lng: centroid[0],
+        areaHa,
+      });
+      if (refreshed.replaced) name = refreshed.name;
+    }
+
     const project = await ReforestationProject.create({
       organizationId: req.user!.organizationId,
       createdBy: req.user!.id,
-      name: body.name,
+      name,
       description: body.description,
       regionId,
       geometry,
       areaHa,
       status: 'draft',
-      intent: { name: body.name, description: body.description, ...body.intent },
+      intent: { name, description: body.description, ...body.intent },
       reasoningRuns: [],
     });
 

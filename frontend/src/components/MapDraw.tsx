@@ -299,12 +299,16 @@ export default function MapDraw({
   const onCreated = (e: any) => {
     const fg = fgRef.current;
     if (!fg) return;
-    // Clear search hint once user has drawn an AOI
+    // One AOI: a new polygon/rectangle replaces previous shapes.
+    if (e?.layer) {
+      fg.eachLayer((layer) => {
+        if (layer !== e.layer) fg.removeLayer(layer);
+      });
+    }
     setHintBounds(null);
     const geom = extractGeometry(fg);
     reportArea(geom);
     onGeometryChange(geom);
-    void e;
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -495,6 +499,7 @@ export default function MapDraw({
         <div>Search — find region first</div>
         <div>Polygon — free-shape AOI</div>
         <div>Rectangle — box AOI</div>
+        <div>New draw replaces the previous AOI</div>
         <div>Edit / Delete — adjust shape</div>
         {maxAreaHa != null && (
           <div className="text-slate-500 pt-0.5 border-t border-slate-100 mt-0.5">

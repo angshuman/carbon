@@ -11,6 +11,21 @@ function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
 
+/** Great-circle distance. Each point is `[lng, lat]`. */
+export function distanceMeters(
+  a: [number, number],
+  b: [number, number]
+): number {
+  const lat1 = toRad(a[1]);
+  const lat2 = toRad(b[1]);
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
 /** Ring is [lng, lat][] — first/last may or may not be closed */
 function ringAreaM2(ring: number[][]): number {
   if (ring.length < 3) return 0;

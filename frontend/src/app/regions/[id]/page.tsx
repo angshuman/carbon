@@ -76,6 +76,8 @@ export default function RegionDetailPage() {
     title: string;
     summary: string;
   } | null>(null);
+  const [aoiStale, setAoiStale] = useState(false);
+  const [aoiSaving, setAoiSaving] = useState(false);
 
   const loadRegion = useCallback(async () => {
     const d = await api.getRegion(id);
@@ -183,6 +185,7 @@ export default function RegionDetailPage() {
             const nextId =
               (c && c._id != null ? String(c._id) : '') || calculationId;
             setLiveStatus('Analysis complete');
+            setAoiStale(false);
             setMessage('Results ready — review numbers below, then generate report.');
             await loadRegion().catch(() => undefined);
             const list = await loadCalcs().catch(() => [] as Calculation[]);
@@ -315,7 +318,33 @@ export default function RegionDetailPage() {
     }
   }
 
+  async function persistAoi(geometry: DrawnGeometry | null) {
+    if (!geometry) return;
+    setAoiSaving(true);
+    setError('');
+    try {
+      const { region: updated } = await api.updateRegion(id, { geometry });
+      const previousName = region?.name;
+      setRegion(updated);
+      setReadyReport(null);
+      setAoiStale(true);
+      setMessage(
+        updated.name && previousName && updated.name !== previousName
+          ? `AOI moved to ${updated.name}. Run analysis again for this boundary.`
+          : 'AOI updated. Run analysis again for this boundary.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save AOI');
+    } finally {
+      setAoiSaving(false);
+    }
+  }
+
   async function generateReport() {
+    if (aoiStale) {
+      setError('Run analysis on the updated AOI before generating a report.');
+      return;
+    }
     if (!activeCalcId) {
       setError('Run an analysis first.');
       return;
@@ -424,7 +453,7 @@ export default function RegionDetailPage() {
       <div className="flex flex-wrap justify-between gap-3 mt-1 mb-6">
         <div>
           <h1 className="text-2xl font-bold">
-            {readyReport?.title || region.name}
+            {aoiStale ? region.name : readyReport?.title || region.name}
           </h1>
           <p className="text-sm text-slate-500">
             {region.landType}
@@ -446,13 +475,15 @@ export default function RegionDetailPage() {
           </button>
           <button
             type="button"
-            disabled={busy || !calc || !approved}
+            disabled={busy || aoiStale || !calc || !approved}
             onClick={generateReport}
             className="px-4 py-2 rounded-lg border border-brand-700 text-brand-800 text-sm font-medium disabled:opacity-40"
             title={
-              !approved
-                ? 'Approve the analysis before generating a report'
-                : undefined
+              aoiStale
+                ? 'Run analysis on the updated AOI first'
+                : !approved
+                  ? 'Approve the analysis before generating a report'
+                  : undefined
             }
           >
             {mode === 'reporting' ? 'Generating…' : 'Generate report'}
@@ -520,11 +551,17 @@ export default function RegionDetailPage() {
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <h2 className="font-semibold mb-2">Site map</h2>
+            <p className="text-xs text-slate-500 mb-2">
+              Drawing a new polygon or rectangle replaces the saved AOI
+              {aoiSaving ? ' — saving…' : ''}.
+            </p>
             <MapDraw
               center={center}
               zoom={10}
               existingGeometry={region.geometry as DrawnGeometry}
-              onGeometryChange={() => {}}
+              onGeometryChange={(geom) => {
+                void persistAoi(geom);
+              }}
               height="300px"
               enableSearch
               searchPlaceholder="Search place to re-frame map…"

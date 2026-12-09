@@ -92,6 +92,93 @@ function isGenericName(name?: string): boolean {
   );
 }
 
+/**
+ * User-chosen project title (keep when the AOI moves). Geocoder display
+ * names are comma-separated; short locality labels are treated as place-derived.
+ */
+export function isCustomSiteName(name?: string): boolean {
+  if (!name?.trim()) return false;
+  const n = name.trim();
+  if (isGenericName(n) || isCoarseMetroLabel(n)) return false;
+  if (n.includes(',')) return false;
+  if (
+    /\b(project|restoration|parcel|phase|farm|plot|offset|pilot|trial|plantation|reserve)\b/i.test(
+      n
+    )
+  ) {
+    return true;
+  }
+  return n.split(/\s+/).filter(Boolean).length >= 3;
+}
+
+/** Site-name field from reverse geocode — drop the leading "near". */
+export function siteLabelFromIdentity(identity: AreaIdentity): string {
+  return identity.shortLabel.replace(/^near\s+/i, '').slice(0, 200);
+}
+
+function placeCore(place: string): string {
+  return place.replace(/^near\s+/i, '').split(',')[0]?.trim() || '';
+}
+
+function nameAgreesWithPlace(name: string, place: string): boolean {
+  const core = placeCore(place);
+  const n = name.trim().toLowerCase();
+  const p = place.replace(/^near\s+/i, '').toLowerCase();
+  if (core && n.includes(core.toLowerCase())) return true;
+  const nameCore = n.split(',')[0]?.trim() || '';
+  if (nameCore.length >= 4 && p.includes(nameCore)) return true;
+  return false;
+}
+
+/** Replace search-pin / geocoded names when the AOI centroid is a different place. */
+export function shouldReplaceSiteName(
+  currentName: string | undefined,
+  identity: AreaIdentity,
+  opts?: { centroidShiftMeters?: number }
+): boolean {
+  if (!currentName?.trim() || isGenericName(currentName)) return true;
+  if (isCustomSiteName(currentName)) return false;
+  if (nameAgreesWithPlace(currentName, identity.shortLabel)) return false;
+  if (
+    opts?.centroidShiftMeters != null &&
+    opts.centroidShiftMeters < 2000
+  ) {
+    return false;
+  }
+  return (
+    identity.source === 'reverse_geocode' || identity.source === 'coordinates'
+  );
+}
+
+export async function refreshPlaceDerivedName(input: {
+  currentName: string;
+  lat?: number | null;
+  lng?: number | null;
+  areaHa?: number | null;
+  addressHint?: string | null;
+  centroidShiftMeters?: number;
+}): Promise<{ name: string; identity: AreaIdentity; replaced: boolean }> {
+  const identity = await resolveAreaIdentity({
+    name: input.currentName,
+    lat: input.lat,
+    lng: input.lng,
+    areaHa: input.areaHa,
+    addressHint: input.addressHint,
+  });
+  if (
+    !shouldReplaceSiteName(input.currentName, identity, {
+      centroidShiftMeters: input.centroidShiftMeters,
+    })
+  ) {
+    return { name: input.currentName, identity, replaced: false };
+  }
+  const next = siteLabelFromIdentity(identity);
+  if (!next || next === 'Unlocated AOI' || next === input.currentName.trim()) {
+    return { name: input.currentName, identity, replaced: false };
+  }
+  return { name: next, identity, replaced: true };
+}
+
 /** Large metro / agglomeration labels are too coarse for AOI titles. */
 function isCoarseMetroLabel(name?: string): boolean {
   if (!name?.trim()) return true;
@@ -348,7 +435,8 @@ export async function resolveAreaIdentity(
 
 /**
  * Build a report title that includes an approximate place when helpful.
- * Avoids duplicating the place if the site name already contains it.
+ * Spatial identity is the reverse-geocoded AOI centroid. Search-pin /
+ * geocoder display names are dropped when they disagree with that place.
  */
 export function composeReportTitle(
   kind: 'ground' | 'reforestation',
@@ -361,24 +449,19 @@ export function composeReportTitle(
       : 'Reforestation Plan Report';
   const base = siteName?.trim() || 'Untitled site';
   const place = identity.shortLabel;
+  const hasPlace = Boolean(place && place !== 'Unlocated AOI');
 
-  // If name is generic, lead with place
-  if (isGenericName(base) && place && place !== 'Unlocated AOI') {
+  if (hasPlace) {
+    if (isCustomSiteName(base)) {
+      const core = placeCore(place);
+      if (core && base.toLowerCase().includes(core.toLowerCase())) {
+        return `${prefix} — ${base}`;
+      }
+      if (place.toLowerCase() !== base.toLowerCase()) {
+        return `${prefix} — ${base} · ${place}`;
+      }
+    }
     return `${prefix} — ${place}`;
-  }
-
-  // If place already appears in name, don't append
-  const placeCore = place.replace(/^near\s+/i, '').split(',')[0]?.trim() || '';
-  if (
-    placeCore &&
-    base.toLowerCase().includes(placeCore.toLowerCase())
-  ) {
-    return `${prefix} — ${base}`;
-  }
-
-  // Distinct place identity → name + place
-  if (place && place !== 'Unlocated AOI' && place.toLowerCase() !== base.toLowerCase()) {
-    return `${prefix} — ${base} · ${place}`;
   }
 
   return `${prefix} — ${base}`;

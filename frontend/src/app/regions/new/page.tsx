@@ -31,6 +31,7 @@ export default function NewRegionPage() {
   );
   const [tab, setTab] = useState<Tab>('map');
   const [name, setName] = useState('');
+  const [nameLocked, setNameLocked] = useState(false);
   const [description, setDescription] = useState('');
   const [landType, setLandType] = useState('auto');
   const [geometry, setGeometry] = useState<DrawnGeometry | null>(null);
@@ -173,7 +174,10 @@ export default function NewRegionPage() {
             <input
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameLocked(true);
+              }}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="e.g. North marsh restoration site"
             />
@@ -237,7 +241,7 @@ export default function NewRegionPage() {
               onAreaStatus={(s) => setAreaOk(s.ok)}
               onPlaceSelect={(place) => {
                 setMapCenter([place.lat, place.lng]);
-                if (!name.trim()) {
+                if (!nameLocked) {
                   setName(place.displayName.slice(0, 80));
                 }
               }}
@@ -294,7 +298,9 @@ export default function NewRegionPage() {
                     onClick={() => {
                       setSelectedPlace(r);
                       setMapCenter([r.lat, r.lng]);
-                      if (!name) setName(r.displayName.slice(0, 80));
+                      if (!nameLocked) {
+                        setName(r.displayName.slice(0, 80));
+                      }
                     }}
                   >
                     {r.displayName}

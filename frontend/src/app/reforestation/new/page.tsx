@@ -24,6 +24,7 @@ export default function NewReforestationPage() {
     [organization]
   );
   const [name, setName] = useState('');
+  const [nameLocked, setNameLocked] = useState(false);
   const [description, setDescription] = useState('');
   const [geometry, setGeometry] = useState<DrawnGeometry | null>(null);
   const [areaOk, setAreaOk] = useState(true);
@@ -114,7 +115,10 @@ export default function NewReforestationPage() {
           <input
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameLocked(true);
+            }}
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             placeholder="e.g. Acme offset parcel — Phase 1"
           />
@@ -164,7 +168,7 @@ export default function NewReforestationPage() {
               onGeometryChange={setGeometry}
               onAreaStatus={(s) => setAreaOk(s.ok)}
               onPlaceSelect={(place) => {
-                if (!name.trim()) {
+                if (!nameLocked) {
                   setName(place.displayName.slice(0, 80));
                 }
               }}

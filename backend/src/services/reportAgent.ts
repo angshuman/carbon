@@ -384,15 +384,16 @@ Be rigorous: methane, permanence, leakage, MRV, what is missing for credits.`,
         if (parsed.reasoning) {
           trace.thought('LLM agent reasoning', { reasoning: parsed.reasoning });
         }
-        // Keep location-aware title if LLM drops the place
+        // Keep the reverse-geocoded place; ignore LLM titles that only echo a stale site name
         const llmTitle = parsed.title?.trim();
         if (llmTitle) {
           const loc = reportPackage.site.locationLabel || '';
+          const locCore =
+            loc.replace(/^near\s+/i, '').split(',')[0]?.trim() || '';
           const hasPlace =
-            !loc ||
-            llmTitle.toLowerCase().includes(loc.replace(/^near\s+/i, '').split(',')[0].toLowerCase()) ||
-            llmTitle.toLowerCase().includes(region.name.toLowerCase());
-          title = hasPlace ? llmTitle : `${llmTitle} · ${loc}`;
+            !locCore ||
+            llmTitle.toLowerCase().includes(locCore.toLowerCase());
+          if (hasPlace) title = llmTitle;
         }
         if (parsed.summary?.trim()) {
           summary = composeReportSummary(
