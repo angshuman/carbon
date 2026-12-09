@@ -290,7 +290,7 @@ export default function SpeciesDetailPage() {
             <h1 className="text-2xl font-bold">{displayTitle}</h1>
             <ProductBadge productId="species_screening" />
             {dirty && (
-              <span className="text-[11px] font-medium uppercase tracking-wide text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-ink bg-butter border-2 border-ink px-1.5 py-0.5 rounded-md">
                 Selection changed
               </span>
             )}
@@ -310,7 +310,7 @@ export default function SpeciesDetailPage() {
             type="button"
             disabled={busy || !point}
             onClick={() => void runScreen()}
-            className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-medium disabled:opacity-50"
+            className="btn-primary text-sm"
           >
             {busy
               ? 'Screening…'
@@ -325,13 +325,13 @@ export default function SpeciesDetailPage() {
               type="button"
               disabled={pdfBusy || busy}
               onClick={() => void downloadPdf()}
-              className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-medium disabled:opacity-50"
+              className="btn-secondary text-sm"
             >
               {pdfBusy ? 'Preparing PDF…' : dirty ? 'PDF of last run' : 'Download PDF'}
             </button>
           )}
           {project?.report && !canPdf && (
-            <span className="px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-sm">
+            <span className="px-4 py-2 rounded-md border-2 border-ink bg-paper text-ink/50 text-sm">
               PDF (upgrade to download)
             </span>
           )}
@@ -339,7 +339,7 @@ export default function SpeciesDetailPage() {
             <button
               type="button"
               onClick={() => setLegalOpen(true)}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium"
+              className="btn-secondary text-sm"
             >
               Sources & legal
             </button>
@@ -348,10 +348,10 @@ export default function SpeciesDetailPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+        <p className="mb-4 alert-error">{error}</p>
       )}
       {project?.errorMessage && !busy && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {project.errorMessage}
         </p>
       )}
@@ -368,7 +368,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {point && (
-        <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="mb-6 card p-4">
           <div className="mb-3 flex flex-wrap items-end gap-3">
             <label className="text-sm min-w-[220px] flex-1">
               Report name
@@ -378,7 +378,7 @@ export default function SpeciesDetailPage() {
                   setDraftName(e.target.value);
                   setNameLocked(true);
                 }}
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                className="field mt-1 py-1.5"
               />
             </label>
             <label className="text-sm">
@@ -397,7 +397,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r1}
                 onChange={(e) => setR1(Number(e.target.value))}
-                className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm">
@@ -416,7 +416,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r2}
                 onChange={(e) => setR2(Number(e.target.value))}
-                className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm flex items-center gap-2 pb-2">
@@ -444,7 +444,7 @@ export default function SpeciesDetailPage() {
                   max={50}
                   value={r3}
                   onChange={(e) => setR3(Number(e.target.value))}
-                  className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                  className="mt-1 w-20 rounded-md border-2 border-ink bg-cream px-2 py-1 text-sm"
                 />
               </label>
             )}
@@ -483,7 +483,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {dirty && project?.report && (
-        <p className="mb-4 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <p className="mb-4 text-sm text-ink bg-butter border-2 border-ink rounded-md px-3 py-2">
           Point, radii, or name changed. The tables below are from the last run.
           Click <span className="font-medium">Apply and rerun</span> to regenerate
           the report and PDF from this selection.
@@ -491,7 +491,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {shortSummary && (
-        <div className="mb-6 rounded-xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-6 card px-4 py-3 flex flex-wrap items-start justify-between gap-3">
           <p className="text-sm text-slate-700 max-w-3xl">{shortSummary}</p>
           <button
             type="button"
@@ -505,24 +505,31 @@ export default function SpeciesDetailPage() {
 
       {pkg.charts && (
         <div className="grid md:grid-cols-2 gap-4 mb-6">
-          <PieChart
-            title="Threatened species by IUCN category"
-            slices={pkg.charts.categorySlices || []}
-            unit="taxa"
-          />
-          <HorizontalBarChart
-            title="Species count by radius"
-            bars={pkg.charts.ringBars || []}
-            unit="taxa"
-            xAxis={{ label: 'Threatened taxa recorded' }}
-          />
+          <div className="card p-4">
+            <PieChart
+              title="Threatened species by IUCN category"
+              slices={pkg.charts.categorySlices || []}
+              unit="taxa"
+            />
+          </div>
+          <div className="card p-4">
+            <HorizontalBarChart
+              title="Species count by radius"
+              bars={(pkg.charts.ringBars || []).map((b, i) => ({
+                ...b,
+                color: RING_COLORS[i] || RING_COLORS[0],
+              }))}
+              unit="taxa"
+              xAxis={{ label: 'Threatened taxa recorded' }}
+            />
+          </div>
         </div>
       )}
 
       {pkg.rings && (
-        <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200">
+        <div className="card mb-6 overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="bg-paper text-left text-ink/70">
               <tr>
                 <th className="px-3 py-2">Radius</th>
                 <th className="px-3 py-2">Species</th>
@@ -557,7 +564,7 @@ export default function SpeciesDetailPage() {
           {speciesByCat[cat].length === 0 ? (
             <p className="text-sm text-slate-500">None in this snapshot for the outer radius.</p>
           ) : (
-            <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+            <ul className="card divide-y divide-ink/10">
               {speciesByCat[cat].slice(0, 60).map((s) => (
                 <li key={s.key} className="px-3 py-2 text-sm">
                   <div className="flex flex-wrap items-baseline gap-2">
@@ -609,10 +616,10 @@ export default function SpeciesDetailPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="species-legal-title"
-            className="relative w-full max-w-2xl rounded-xl bg-white shadow-xl my-8"
+            className="relative w-full max-w-2xl card my-8"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b-2 border-ink px-5 py-4">
               <h2 id="species-legal-title" className="text-lg font-semibold text-slate-900">
                 Sources & legal notes
               </h2>

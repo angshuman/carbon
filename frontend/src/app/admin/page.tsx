@@ -172,7 +172,7 @@ export default function PlatformAdminPage() {
         </p>
       )}
       {error && (
-        <p className="mb-3 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-3 alert-error">
           {error}
         </p>
       )}
@@ -227,7 +227,7 @@ export default function PlatformAdminPage() {
           ].map(([label, val]) => (
             <div
               key={String(label)}
-              className="rounded-xl border border-slate-200 bg-white p-4"
+              className="card p-4"
             >
               <div className="text-xs text-slate-500">{label}</div>
               <div className="text-2xl font-semibold">{val}</div>
@@ -277,7 +277,7 @@ export default function PlatformAdminPage() {
           return (
             <div
               key={org.id}
-              className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+              className="card p-4 space-y-3"
             >
               <div className="flex flex-wrap justify-between gap-2">
                 <div>

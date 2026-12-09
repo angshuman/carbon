@@ -39,7 +39,7 @@ export default function ReforestationListPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+        <p className="mb-4 alert-error">{error}</p>
       )}
 
       {projects.length === 0 ? (
@@ -55,7 +55,7 @@ export default function ReforestationListPage() {
             <Link
               key={p._id}
               href={`/reforestation/${p._id}`}
-              className="rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-400 transition"
+              className="card p-4"
             >
               <div className="flex justify-between gap-2">
                 <div className="font-semibold text-slate-900">{p.name}</div>

@@ -49,8 +49,8 @@ export default function DashboardPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
-        <p className="text-slate-500 text-sm mt-1">
+        <h1 className="text-2xl font-semibold text-ink">Dashboard</h1>
+        <p className="text-ink/60 text-sm mt-1">
           {organization?.name} · all product types · license{' '}
           <span className="capitalize">{organization?.licenseStatus}</span> /{' '}
           <span className="capitalize">{organization?.licenseTier}</span>
@@ -71,10 +71,10 @@ export default function DashboardPage() {
           <Link
             key={c.label}
             href={c.href}
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-300 transition"
+            className="card p-5 hover:translate-x-px hover:translate-y-px transition-transform"
           >
-            <div className="text-sm text-slate-500">{c.label}</div>
-            <div className="text-2xl font-semibold text-slate-900 mt-1">
+            <div className="text-sm text-ink/60">{c.label}</div>
+            <div className="text-2xl font-semibold font-display text-ink mt-1">
               {c.value}
             </div>
           </Link>
@@ -82,14 +82,14 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6 mb-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="card p-5">
           <h2 className="font-semibold mb-3">Start new work</h2>
           <div className="space-y-2">
             {PRODUCTS.map((p) => (
               <Link
                 key={p.id}
                 href={p.createHref}
-                className="flex items-start gap-3 rounded-lg border border-slate-100 p-3 hover:border-brand-300 transition"
+                className="flex items-start gap-3 rounded-md border-2 border-ink/20 p-3 hover:border-ink hover:bg-paper transition"
               >
                 <ProductBadge productId={p.id} />
                 <div>
@@ -105,7 +105,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="card p-5">
           <h2 className="font-semibold mb-3">Integrations</h2>
           <ul className="space-y-2 text-sm">
             <li className="flex justify-between">
@@ -173,10 +173,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="card p-5">
           <div className="flex justify-between items-center mb-3">
             <h2 className="font-semibold">Recent sites</h2>
-            <Link href="/regions" className="text-xs text-brand-700">
+            <Link href="/regions" className="text-xs font-semibold underline underline-offset-2">
               View all
             </Link>
           </div>
@@ -199,10 +199,10 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="card p-5">
           <div className="flex justify-between items-center mb-3">
             <h2 className="font-semibold">Recent analyses</h2>
-            <Link href="/calculations" className="text-xs text-brand-700">
+            <Link href="/calculations" className="text-xs font-semibold underline underline-offset-2">
               View all
             </Link>
           </div>
@@ -238,10 +238,10 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="card p-5">
           <div className="flex justify-between items-center mb-3">
             <h2 className="font-semibold">Recent reports</h2>
-            <Link href="/reports" className="text-xs text-brand-700">
+            <Link href="/reports" className="text-xs font-semibold underline underline-offset-2">
               View all
             </Link>
           </div>

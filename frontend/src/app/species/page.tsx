@@ -32,20 +32,20 @@ export default function SpeciesListPage() {
     <AppShell>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold">Endangered species (India)</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-semibold">Endangered species (India)</h1>
+          <p className="text-sm text-ink/60 mt-0.5">
             Point + radii screenings from the built-in GBIF / OSM snapshot.
           </p>
         </div>
         <Link
           href="/species/new"
-          className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-medium"
+          className="btn-primary text-sm"
         >
           New species screening
         </Link>
       </div>
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {error}
         </p>
       )}
@@ -54,7 +54,7 @@ export default function SpeciesListPage() {
       ) : projects.length === 0 ? (
         <p className="text-slate-500 text-sm">No screenings yet.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        <ul className="card divide-y divide-ink/10">
           {projects.map((p) => (
             <li key={p._id} className="px-4 py-3 flex items-center justify-between gap-3">
               <div>

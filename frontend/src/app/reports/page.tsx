@@ -134,7 +134,7 @@ export default function ReportsPage() {
       </div>
 
       {(filter === 'all' || filter === 'ground_analysis') && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 mb-6">
+        <div className="card p-5 mb-6">
           <div className="text-xs font-semibold uppercase tracking-wide text-sky-800 mb-3">
             Ground carbon · generate report
           </div>
@@ -161,7 +161,7 @@ export default function ReportsPage() {
             <button
               onClick={createGround}
               disabled={busy || !calcId}
-              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-60"
+              className="btn-primary text-sm"
             >
               {busy ? 'Generating…' : 'Generate report'}
             </button>
@@ -205,7 +205,7 @@ export default function ReportsPage() {
           {reports.map((r) => (
             <div
               key={`${r.productId}-${r.id}`}
-              className="rounded-xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">

@@ -47,7 +47,7 @@ export function ChangePasswordCard() {
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
+      className="card p-5 space-y-3"
     >
       <div>
         <h2 className="font-semibold">Your password</h2>
@@ -86,7 +86,7 @@ export function ChangePasswordCard() {
         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
       />
       {error && (
-        <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="alert-error">
           {error}
         </p>
       )}
@@ -98,7 +98,7 @@ export function ChangePasswordCard() {
       <button
         type="submit"
         disabled={busy}
-        className="px-3 py-2 rounded-lg bg-slate-800 text-white text-sm disabled:opacity-50"
+        className="btn-primary text-sm"
       >
         {busy ? 'Saving…' : 'Update password'}
       </button>
@@ -180,7 +180,7 @@ export function UserManagement({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="card p-5">
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <h2 className="font-semibold">Users</h2>
@@ -191,7 +191,7 @@ export function UserManagement({
           </div>
         </div>
         {rowError && (
-          <p className="mb-3 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+          <p className="mb-3 alert-error">
             {rowError}
           </p>
         )}
@@ -344,7 +344,7 @@ export function UserManagement({
                     <button
                       type="submit"
                       disabled={busyKey === `pwd:${id}`}
-                      className="text-xs px-3 py-1.5 rounded-md bg-slate-800 text-white disabled:opacity-50"
+                      className="btn-primary text-xs"
                     >
                       Save
                     </button>
@@ -358,7 +358,7 @@ export function UserManagement({
 
       <form
         onSubmit={addUser}
-        className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
+        className="card p-5 space-y-3"
       >
         <div>
           <h2 className="font-semibold">Add user</h2>
@@ -427,14 +427,14 @@ export function UserManagement({
           </select>
         </label>
         {inviteError && (
-          <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+          <p className="alert-error">
             {inviteError}
           </p>
         )}
         <button
           type="submit"
           disabled={inviteBusy || seatsRemaining <= 0}
-          className="px-3 py-2 rounded-lg bg-brand-600 text-white text-sm disabled:opacity-50"
+          className="btn-primary text-sm"
         >
           {inviteBusy
             ? 'Adding…'

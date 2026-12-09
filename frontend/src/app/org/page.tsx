@@ -139,7 +139,7 @@ export default function OrgPage() {
         </p>
       )}
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {error}
         </p>
       )}
@@ -238,7 +238,7 @@ export default function OrgPage() {
       )}
 
       <div className="grid lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
+        <div className="card p-5 space-y-2 text-sm">
           <h2 className="font-semibold text-base mb-2">License</h2>
           <div className="flex justify-between">
             <span className="text-slate-500">Name</span>
@@ -306,7 +306,7 @@ export default function OrgPage() {
               />
               <button
                 type="submit"
-                className="px-3 py-2 rounded-lg bg-slate-800 text-white text-sm"
+                className="btn-primary text-sm"
               >
                 Activate manual license
               </button>

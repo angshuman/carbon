@@ -12,7 +12,7 @@ export function ProductBadge({
   const p = productById(productId);
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${productBadgeClass(productId)} ${className}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-md border-2 border-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${productBadgeClass(productId)} ${className}`}
     >
       {p?.shortLabel || productId}
     </span>

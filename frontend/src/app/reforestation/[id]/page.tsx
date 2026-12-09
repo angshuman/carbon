@@ -436,7 +436,7 @@ export default function ReforestationDetailPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {error}
         </p>
       )}
@@ -453,7 +453,7 @@ export default function ReforestationDetailPage() {
       )}
 
       {req && (
-        <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 mb-6 flex flex-wrap gap-3 items-end">
+        <section className="card bg-paper p-4 mb-6 flex flex-wrap gap-3 items-end">
           <label className="text-sm">
             Coverage % override
             <input
@@ -508,7 +508,7 @@ export default function ReforestationDetailPage() {
         )}
 
         {(report?.summary || (plan && String(plan.summary))) && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="card p-5">
             <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">
               Executive summary
             </h2>
@@ -571,7 +571,7 @@ export default function ReforestationDetailPage() {
             ].map((k) => (
               <div
                 key={k.label}
-                className="rounded-xl border border-slate-200 bg-white p-4"
+                className="card p-4"
               >
                 <div className="text-xs text-slate-500">{k.label}</div>
                 <div className="text-2xl font-semibold text-slate-900 mt-1 truncate">
@@ -585,7 +585,7 @@ export default function ReforestationDetailPage() {
 
         {/* 1. Site */}
         {(req || pkg?.site) && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="font-semibold text-lg">1. Site identity & coordinates</h2>
             <div className="grid sm:grid-cols-2 gap-2 text-sm">
               <KV k="Name" v={project.name} />
@@ -682,7 +682,7 @@ export default function ReforestationDetailPage() {
 
         {/* 2. Land classes plantable */}
         {landClasses.length > 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="font-semibold text-lg">
               2. Land classes — what can be planted
             </h2>
@@ -779,7 +779,7 @@ export default function ReforestationDetailPage() {
           (pkg.imagery.classifiedMapBase64 ||
             pkg.imagery.classifiedMapUrl ||
             pkg.imagery.satelliteThumbBase64) && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">
                 3. Classified land-cover map
               </h2>
@@ -977,7 +977,7 @@ export default function ReforestationDetailPage() {
 
         {/* Planting plan */}
         {planting && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="font-semibold text-lg">5. Planting plan & stocking</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -1019,7 +1019,7 @@ export default function ReforestationDetailPage() {
 
         {/* Carbon over time — growth × survival */}
         {carbon && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="font-semibold text-lg">
               6. Carbon capture over time
             </h2>
@@ -1187,7 +1187,7 @@ export default function ReforestationDetailPage() {
 
         {/* Computation */}
         {pkg?.computation && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <h2 className="font-semibold text-lg">7. Detailed computation</h2>
             <p className="text-sm text-slate-600">{pkg.computation.overview}</p>
             <ol className="space-y-4">
@@ -1216,7 +1216,7 @@ export default function ReforestationDetailPage() {
 
         {/* Workplan */}
         {workplan.length > 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+          <section className="card p-5 space-y-3">
             <h2 className="font-semibold text-lg">8. Workplan</h2>
             {workplan.map((w) => (
               <div
@@ -1239,7 +1239,7 @@ export default function ReforestationDetailPage() {
 
         {/* Caveats */}
         {(pkg?.caveats || pkg?.clientChecklist) && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+          <section className="card p-5 space-y-3">
             <h2 className="font-semibold text-lg">9. Caveats & client checklist</h2>
             {pkg.caveats && (
               <ul className="text-sm list-disc pl-5 space-y-1">
@@ -1319,7 +1319,7 @@ export default function ReforestationDetailPage() {
         </section>
 
         {report?.bodyMarkdown && (
-          <details className="rounded-xl border border-slate-200 bg-white p-5">
+          <details className="card p-5">
             <summary className="font-medium cursor-pointer">
               Full markdown body
             </summary>

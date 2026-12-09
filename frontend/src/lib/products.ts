@@ -37,7 +37,7 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Ground carbon',
     description:
       'Detect land cover, estimate current sequestration, review, and generate client reports.',
-    badgeClass: 'bg-sky-100 text-sky-900 border-sky-200',
+    badgeClass: 'bg-sky-200 text-ink',
     accentClass: 'text-brand-700',
     createHref: '/regions/new',
     createLabel: 'New ground AOI',
@@ -51,7 +51,7 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Reforestation',
     description:
       'Plantable capacity, species plan, growth×survival carbon, and planting reports.',
-    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+    badgeClass: 'bg-sage text-ink',
     accentClass: 'text-emerald-700',
     createHref: '/reforestation/new',
     createLabel: 'New reforestation project',
@@ -65,7 +65,7 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Species',
     description:
       'Point + radii screening of threatened species recorded in India, with sources on every report.',
-    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+    badgeClass: 'bg-butter text-ink',
     accentClass: 'text-slate-700',
     createHref: '/species/new',
     createLabel: 'New species screening',
@@ -80,7 +80,7 @@ export function productById(id: string): ProductDefinition | undefined {
 }
 
 export function productBadgeClass(id: string): string {
-  return productById(id)?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200';
+  return productById(id)?.badgeClass || 'bg-paper text-ink';
 }
 
 /** Unified row for Sites tab */

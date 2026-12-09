@@ -285,7 +285,7 @@ export default function ReportDetailPage() {
           {canPdf ? (
             <button
               onClick={downloadPdf}
-              className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm"
+              className="btn-primary text-sm"
             >
               Download PDF
             </button>
@@ -301,7 +301,7 @@ export default function ReportDetailPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+        <p className="mb-4 alert-error">{error}</p>
       )}
 
       {(regenerating || liveLogs.length > 0) && (
@@ -346,7 +346,7 @@ export default function ReportDetailPage() {
           <button
             type="submit"
             disabled={busy}
-            className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium"
+            className="btn-primary text-sm"
           >
             {busy ? 'Saving…' : 'Save new version'}
           </button>
@@ -367,7 +367,7 @@ export default function ReportDetailPage() {
             ) : null}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="card p-5">
             <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">
               Executive summary
             </h2>
@@ -454,7 +454,7 @@ export default function ReportDetailPage() {
               ].map((k) => (
                 <div
                   key={k.label}
-                  className="rounded-xl border border-slate-200 bg-white p-4"
+                  className="card p-4"
                 >
                   <div className="text-xs text-slate-500">{k.label}</div>
                   <div className="text-2xl font-semibold text-slate-900 mt-1">{k.value}</div>
@@ -466,7 +466,7 @@ export default function ReportDetailPage() {
 
           {/* Site coordinates */}
           {pkg?.site && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">1. Site identity & coordinates</h2>
               <div className="grid sm:grid-cols-2 gap-2 text-sm">
                 <KV k="Name" v={pkg.site.name} />
@@ -523,7 +523,7 @@ export default function ReportDetailPage() {
 
           {/* Classified map + legend */}
           {pkg?.imagery && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">
                 2. Classified land-cover map
               </h2>
@@ -575,7 +575,7 @@ export default function ReportDetailPage() {
 
           {/* True-color + allocation panels */}
           {pkg?.imagery && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">
                 3. Satellite true-color & carbon panels
               </h2>
@@ -638,7 +638,7 @@ export default function ReportDetailPage() {
 
           {/* Area + pie */}
           {pkg?.areaBreakdown && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">3. Area breakdown</h2>
               <div className="grid lg:grid-cols-2 gap-6 items-start">
                 <div className="overflow-auto">
@@ -684,7 +684,7 @@ export default function ReportDetailPage() {
 
           {/* Carbon + charts */}
           {pkg?.carbon && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">4. Carbon capture details</h2>
               <p className="text-sm text-slate-500">Method: {pkg.carbon.method}</p>
               <div className="overflow-auto">
@@ -756,7 +756,7 @@ export default function ReportDetailPage() {
 
           {/* Computation */}
           {pkg?.computation && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card p-5 space-y-4">
               <h2 className="font-semibold text-lg">5. Detailed computation</h2>
               <p className="text-sm text-slate-600">{pkg.computation.overview}</p>
               <ol className="space-y-4">
@@ -787,7 +787,7 @@ export default function ReportDetailPage() {
           )}
 
           {pkg?.remoteSensing && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
+            <section className="card p-5 space-y-2 text-sm">
               <h2 className="font-semibold text-lg">6. Remote sensing provenance</h2>
               <KV k="Mode" v={pkg.remoteSensing.mode} />
               <KV
@@ -801,7 +801,7 @@ export default function ReportDetailPage() {
           )}
 
           {pkg && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+            <section className="card p-5 space-y-3">
               <h2 className="font-semibold text-lg">7. Caveats & client checklist</h2>
               <ul className="text-sm list-disc pl-5 space-y-1">
                 {pkg.caveats.map((c) => (
@@ -830,7 +830,7 @@ export default function ReportDetailPage() {
             </div>
           )}
 
-          <details className="rounded-xl border border-slate-200 bg-white p-5">
+          <details className="card p-5">
             <summary className="font-medium cursor-pointer">Full markdown body</summary>
             <pre className="mt-3 whitespace-pre-wrap font-sans text-sm text-slate-800">
               {report.bodyMarkdown}
@@ -838,7 +838,7 @@ export default function ReportDetailPage() {
           </details>
 
           {report.versions && report.versions.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="card p-5">
               <h2 className="font-semibold mb-2">Version history</h2>
               <ul className="text-sm space-y-1 text-slate-600">
                 {[...report.versions].reverse().map((v) => (

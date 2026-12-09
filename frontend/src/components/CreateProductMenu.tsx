@@ -5,7 +5,7 @@ import { PRODUCTS } from '@/lib/products';
 
 /** “New …” menu driven by the product registry — new products appear automatically. */
 export function CreateProductMenu({
-  primaryClassName = 'px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium',
+  primaryClassName = 'btn-primary text-sm',
 }: {
   primaryClassName?: string;
 }) {
@@ -24,7 +24,7 @@ export function CreateProductMenu({
         <Link
           key={p.id}
           href={p.createHref}
-          className={`px-3 py-2 rounded-lg border text-sm font-medium hover:opacity-90 ${p.badgeClass}`}
+          className={`px-3 py-2 rounded-md border-2 border-ink text-sm font-semibold shadow-neo-sm hover:translate-x-px hover:translate-y-px ${p.badgeClass}`}
           title={p.description}
         >
           + {p.createLabel}
