@@ -770,11 +770,26 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  downloadSpeciesReportPdf: async (id: string) => {
+  downloadSpeciesReportPdf: async (
+    id: string,
+    opts?: {
+      categories?: Array<'CR' | 'EN' | 'VU'>;
+      sources?: boolean;
+      legal?: boolean;
+    }
+  ) => {
     const token = getToken();
-    const res = await fetch(`${getApiUrl()}/api/species/${id}/report/pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const q = new URLSearchParams();
+    if (opts?.categories?.length) q.set('categories', opts.categories.join(','));
+    if (opts?.sources) q.set('sources', '1');
+    if (opts?.legal) q.set('legal', '1');
+    const qs = q.toString();
+    const res = await fetch(
+      `${getApiUrl()}/api/species/${id}/report/pdf${qs ? `?${qs}` : ''}`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
     if (!res.ok) {
       let message = 'PDF download failed';
       try {

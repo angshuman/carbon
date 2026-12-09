@@ -99,7 +99,7 @@ export default function AnalysesPage() {
 
       {/* Ground quick-run (product-specific action) */}
       {(filter === 'all' || filter === 'ground_analysis') && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 mb-6">
+        <div className="card p-5 mb-6">
           <div className="text-xs font-semibold uppercase tracking-wide text-sky-800 mb-3">
             Ground carbon · run estimate
           </div>
@@ -133,7 +133,7 @@ export default function AnalysesPage() {
             <button
               onClick={runGround}
               disabled={busy || !regionId}
-              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-60"
+              className="btn-primary text-sm"
             >
               {busy ? 'Running…' : 'Run estimate'}
             </button>
@@ -161,7 +161,7 @@ export default function AnalysesPage() {
       {loading ? (
         <p className="text-slate-500">Loading…</p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-slate-500">
               <tr>

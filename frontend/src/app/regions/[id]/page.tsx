@@ -469,7 +469,7 @@ export default function RegionDetailPage() {
             type="button"
             disabled={busy}
             onClick={runCalc}
-            className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-50"
+            className="btn-primary text-sm"
           >
             {mode === 'analyzing' ? 'Analyzing…' : 'Run analysis'}
           </button>
@@ -509,7 +509,7 @@ export default function RegionDetailPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {error}
         </p>
       )}
@@ -549,7 +549,7 @@ export default function RegionDetailPage() {
 
       <div className="grid lg:grid-cols-2 gap-6 mb-6">
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="card p-4">
             <h2 className="font-semibold mb-2">Site map</h2>
             <p className="text-xs text-slate-500 mb-2">
               Drawing a new polygon or rectangle replaces the saved AOI
@@ -568,7 +568,7 @@ export default function RegionDetailPage() {
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="card p-4">
             <h2 className="font-semibold mb-2">Analysis settings</h2>
             <label className="block text-sm mb-3">
               Projection years
@@ -588,7 +588,7 @@ export default function RegionDetailPage() {
           </div>
 
           {calcs.length > 1 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="card p-4">
               <h2 className="font-semibold mb-2">Prior runs</h2>
               <ul className="space-y-2 text-sm">
                 {calcs.map((c) => (
@@ -631,7 +631,7 @@ export default function RegionDetailPage() {
             </div>
           ) : (
             <>
-              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="card p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-semibold">Results</h2>
                   <span className="text-xs capitalize px-2 py-0.5 rounded bg-slate-100 text-slate-600">
@@ -674,7 +674,7 @@ export default function RegionDetailPage() {
                 )}
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="card p-4 space-y-3">
                 <h2 className="font-semibold">Classified land-cover map</h2>
                 {map?.classifiedMapBase64 || map?.classifiedMapUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -713,7 +713,7 @@ export default function RegionDetailPage() {
       {/* Editable breakdown + approve — same page */}
       {calc && (
         <>
-          <section className="rounded-xl border border-slate-200 bg-white p-4 mb-6 overflow-x-auto">
+          <section className="card p-4 mb-6 overflow-x-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
                 <h2 className="font-semibold">Land carbon breakdown (editable)</h2>
@@ -745,7 +745,7 @@ export default function RegionDetailPage() {
                       type="button"
                       disabled={busy}
                       onClick={approve}
-                      className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium"
+                      className="btn-primary text-sm"
                     >
                       {approved ? 'Re-approve' : 'Approve for report'}
                     </button>

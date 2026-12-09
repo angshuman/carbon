@@ -338,7 +338,7 @@ export default function MapDraw({
     <div
       ref={containerRef}
       style={{ height }}
-      className="relative rounded-lg overflow-hidden border border-slate-200"
+      className="relative overflow-hidden card"
     >
       {enableSearch && (
         <div
@@ -352,7 +352,7 @@ export default function MapDraw({
             <form> (new region / reforestation). Nested forms are invalid HTML
             and the Search button would submit the parent form instead of geocoding.
           */}
-          <div className="flex gap-1.5 shadow-md rounded-lg bg-white border border-slate-200 overflow-hidden">
+          <div className="flex gap-0 rounded-md bg-cream border border-line overflow-hidden shadow-neo-sm">
             <input
               type="search"
               value={query}
@@ -383,14 +383,14 @@ export default function MapDraw({
                 e.stopPropagation();
                 void runSearch();
               }}
-              className="px-3 py-2 text-sm font-medium bg-slate-800 text-white disabled:opacity-50 shrink-0"
+              className="btn-primary text-sm shrink-0"
             >
               {searching ? '…' : 'Search'}
             </button>
           </div>
 
           {openResults && (results.length > 0 || searchError) && (
-            <ul className="mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg text-sm">
+            <ul className="mt-1 max-h-52 overflow-auto card text-sm">
               {searchError && !results.length && (
                 <li className="px-3 py-2 text-slate-500">{searchError}</li>
               )}

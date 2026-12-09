@@ -26,7 +26,7 @@ L.Icon.Default.mergeOptions({
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
 });
 
-export const RING_COLORS = ['#334155', '#0369a1', '#78716c'];
+export const RING_COLORS = ['#57534e', '#78716c', '#a8a29e'];
 
 export type ProtectedSiteMarker = {
   name: string;
@@ -194,10 +194,10 @@ export default function MapCircle({
   }
 
   return (
-    <div className="relative rounded-xl overflow-hidden border border-slate-200">
+    <div className="relative overflow-hidden card">
       {enableSearch && !readOnly && (
         <div className="absolute z-[500] top-3 left-3 right-3 md:right-auto md:w-[360px]">
-          <div className="flex gap-1.5 shadow-md rounded-lg bg-white border border-slate-200 overflow-hidden">
+          <div className="flex gap-0 rounded-md bg-cream border border-line overflow-hidden shadow-neo-sm">
             <input
               type="search"
               value={query}
@@ -223,13 +223,13 @@ export default function MapCircle({
                 e.preventDefault();
                 void runSearch();
               }}
-              className="px-3 py-2 text-sm font-medium bg-slate-800 text-white disabled:opacity-50"
+              className="px-3 py-2 text-sm font-semibold bg-ink text-cream disabled:opacity-50"
             >
               {searching ? '…' : 'Search'}
             </button>
           </div>
           {openResults && (results.length > 0 || searchError) && (
-            <ul className="mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg text-sm">
+            <ul className="mt-1 max-h-52 overflow-auto card text-sm">
               {searchError && !results.length && (
                 <li className="px-3 py-2 text-slate-500">{searchError}</li>
               )}

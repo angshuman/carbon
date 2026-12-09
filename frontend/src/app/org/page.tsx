@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/lib/auth';
-import { api, AuthUser, BillingPlan, Organization } from '@/lib/api';
+import { api, AuthUser, Organization } from '@/lib/api';
 import {
   ChangePasswordCard,
   UserManagement,
@@ -15,11 +15,6 @@ export default function OrgPage() {
   const [seatCount, setSeatCount] = useState(0);
   const [seatsRemaining, setSeatsRemaining] = useState(0);
   const [users, setUsers] = useState<AuthUser[]>([]);
-  const [plans, setPlans] = useState<BillingPlan[]>([]);
-  const [stripeConfigured, setStripeConfigured] = useState(false);
-  const [trialDays, setTrialDays] = useState(0);
-  const [hasSubscription, setHasSubscription] = useState(false);
-  const [billingBusy, setBillingBusy] = useState<string | null>(null);
   const [licenseKey, setLicenseKey] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -34,16 +29,6 @@ export default function OrgPage() {
         const u = await api.listUsers();
         setUsers(u.users as AuthUser[]);
       }
-      try {
-        const plansRes = await api.getBillingPlans();
-        setPlans(plansRes.plans);
-        setStripeConfigured(plansRes.configured);
-        setTrialDays(plansRes.trialDays);
-        const status = await api.getBillingStatus();
-        setHasSubscription(status.billing.hasActiveSubscription);
-      } catch {
-        setStripeConfigured(false);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load org');
     }
@@ -51,20 +36,6 @@ export default function OrgPage() {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const billing = new URLSearchParams(window.location.search).get('billing');
-    if (billing === 'success') {
-      setMessage(
-        'Payment received (or trial started). License updates when Stripe webhook fires — refresh in a few seconds if status is unchanged.'
-      );
-      void refreshMe().then(() => load());
-    } else if (billing === 'cancel') {
-      setMessage('Checkout cancelled — no charge was made.');
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -98,39 +69,13 @@ export default function OrgPage() {
     }
   }
 
-  async function startCheckout(tier: string) {
-    setBillingBusy(tier);
-    setError('');
-    setMessage('');
-    try {
-      const { url } = await api.createCheckout(tier);
-      if (!url) throw new Error('No checkout URL returned');
-      window.location.href = url;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Checkout failed');
-      setBillingBusy(null);
-    }
-  }
-
-  async function openPortal() {
-    setBillingBusy('portal');
-    setError('');
-    try {
-      const { url } = await api.createBillingPortal();
-      window.location.href = url;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Portal failed');
-      setBillingBusy(null);
-    }
-  }
-
-  const canBill = user?.role === 'owner' || user?.role === 'admin';
+  const canManage = user?.role === 'owner' || user?.role === 'admin';
 
   return (
     <AppShell>
       <h1 className="text-2xl font-bold mb-1">Organization</h1>
       <p className="text-sm text-slate-500 mb-6">
-        License, billing, seats, and user management.
+        License, seats, and user management.
       </p>
 
       {message && (
@@ -138,107 +83,10 @@ export default function OrgPage() {
           {message}
         </p>
       )}
-      {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
-          {error}
-        </p>
-      )}
-
-      {/* Billing plans */}
-      {canBill && (
-        <section className="mb-8 rounded-xl border border-emerald-200 bg-white p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-            <div>
-              <h2 className="font-semibold text-lg">Subscription</h2>
-              <p className="text-sm text-slate-500">
-                {stripeConfigured
-                  ? trialDays > 0
-                    ? `Stripe Billing — ${trialDays}-day trial on new subscriptions.`
-                    : 'Stripe Billing — subscribe or manage your plan.'
-                  : 'Stripe is not configured on the API (set STRIPE_SECRET_KEY + price IDs). Manual license key still works below.'}
-              </p>
-            </div>
-            {stripeConfigured && hasSubscription && (
-              <button
-                type="button"
-                disabled={billingBusy === 'portal'}
-                onClick={openPortal}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
-              >
-                {billingBusy === 'portal' ? 'Opening…' : 'Manage billing'}
-              </button>
-            )}
-          </div>
-
-          {stripeConfigured && (
-            <div className="grid md:grid-cols-3 gap-4">
-              {plans.map((p) => {
-                const current = org?.licenseTier === p.tier;
-                return (
-                  <div
-                    key={p.tier}
-                    className={`rounded-xl border p-4 flex flex-col ${
-                      current
-                        ? 'border-emerald-500 bg-emerald-50/40'
-                        : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="text-xs uppercase tracking-wide text-slate-500">
-                      {p.tier}
-                      {current ? ' · current' : ''}
-                    </div>
-                    <div className="font-semibold text-lg mt-0.5">{p.name}</div>
-                    <p className="text-xs text-slate-600 mt-1 flex-1">
-                      {p.description}
-                    </p>
-                    <ul className="text-xs text-slate-500 mt-3 space-y-0.5">
-                      <li>{p.maxSeats} seats</li>
-                      <li>{p.features?.maxRegions} regions</li>
-                      <li>
-                        {p.features?.maxReports} reports (ground + reforestation)
-                      </li>
-                      <li>
-                        {p.features?.maxAoiAreaHa?.toLocaleString() ?? '—'} ha max
-                        AOI
-                      </li>
-                      <li>PDF export included</li>
-                    </ul>
-                    <button
-                      type="button"
-                      disabled={
-                        !p.configured ||
-                        billingBusy === p.tier ||
-                        (current && hasSubscription)
-                      }
-                      onClick={() => startCheckout(p.tier)}
-                      className="mt-4 w-full px-3 py-2 rounded-lg bg-emerald-700 text-white text-sm font-medium disabled:opacity-40"
-                    >
-                      {!p.configured
-                        ? 'Price not configured'
-                        : current && hasSubscription
-                          ? 'Current plan'
-                          : billingBusy === p.tier
-                            ? 'Redirecting…'
-                            : hasSubscription
-                              ? 'Switch plan'
-                              : 'Subscribe'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {stripeConfigured && hasSubscription && (
-            <p className="text-xs text-slate-500 mt-3">
-              To change payment method, cancel, or download invoices, use{' '}
-              <strong>Manage billing</strong> (Stripe Customer Portal).
-            </p>
-          )}
-        </section>
-      )}
+      {error && <p className="mb-4 alert-error">{error}</p>}
 
       <div className="grid lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2 text-sm">
+        <div className="card p-5 space-y-2 text-sm">
           <h2 className="font-semibold text-base mb-2">License</h2>
           <div className="flex justify-between">
             <span className="text-slate-500">Name</span>
@@ -268,14 +116,6 @@ export default function OrgPage() {
                 : '—'}
             </span>
           </div>
-          {org?.stripeSubscriptionId && (
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">Stripe sub</span>
-              <span className="font-mono truncate max-w-[12rem]">
-                {org.stripeSubscriptionId}
-              </span>
-            </div>
-          )}
           {org?.features && (
             <div className="pt-3 border-t border-slate-100 mt-3">
               <div className="text-slate-500 mb-1">Features</div>
@@ -289,14 +129,13 @@ export default function OrgPage() {
             </div>
           )}
 
-          {canBill && (
+          {canManage && (
             <form
               onSubmit={activateLicense}
               className="pt-4 border-t border-slate-100 mt-4 space-y-2"
             >
               <p className="text-xs text-slate-500">
-                Manual license key (enterprise / offline). Prefer Stripe
-                subscribe above when configured.
+                Manual license key (enterprise / offline).
               </p>
               <input
                 value={licenseKey}
@@ -304,10 +143,7 @@ export default function OrgPage() {
                 placeholder="License key"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <button
-                type="submit"
-                className="px-3 py-2 rounded-lg bg-slate-800 text-white text-sm"
-              >
+              <button type="submit" className="btn-primary text-sm">
                 Activate manual license
               </button>
             </form>
@@ -315,7 +151,7 @@ export default function OrgPage() {
         </div>
 
         <div className="space-y-6">
-          {canBill && user && (
+          {canManage && user && (
             <UserManagement
               currentUser={user}
               users={users}

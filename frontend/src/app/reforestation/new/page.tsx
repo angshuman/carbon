@@ -195,7 +195,7 @@ export default function NewReforestationPage() {
           </select>
         )}
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 grid sm:grid-cols-2 gap-3">
+        <div className="card bg-paper p-4 grid sm:grid-cols-2 gap-3">
           <label className="block text-sm">
             Primary species
             <select
@@ -258,7 +258,7 @@ export default function NewReforestationPage() {
         </div>
 
         {error && (
-          <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+          <p className="alert-error">{error}</p>
         )}
 
         <button

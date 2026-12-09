@@ -24,7 +24,28 @@ import { postSse } from '@/lib/sse';
 
 const MapCircle = dynamic(() => import('@/components/MapCircle'), { ssr: false });
 
-const RING_COLORS = ['#334155', '#0369a1', '#78716c'];
+const RING_COLORS = ['#57534e', '#78716c', '#a8a29e'];
+const CAT_COLORS: Record<'CR' | 'EN' | 'VU', string> = {
+  CR: '#57534e',
+  EN: '#78716c',
+  VU: '#a8a29e',
+};
+
+type ReportOpts = {
+  CR: boolean;
+  EN: boolean;
+  VU: boolean;
+  sources: boolean;
+  legal: boolean;
+};
+
+const DEFAULT_REPORT_OPTS: ReportOpts = {
+  CR: true,
+  EN: true,
+  VU: true,
+  sources: false,
+  legal: false,
+};
 
 type Pkg = {
   disclaimer?: string;
@@ -84,10 +105,12 @@ type Pkg = {
   };
 };
 
-function catClass(cat: string): string {
-  if (cat === 'CR') return 'bg-rose-100 text-rose-900';
-  if (cat === 'EN') return 'bg-orange-100 text-orange-900';
-  return 'bg-amber-100 text-amber-900';
+function catClass(): string {
+  return 'bg-paper text-ink border border-line';
+}
+
+function selectedCats(opts: ReportOpts): Array<'CR' | 'EN' | 'VU'> {
+  return (['CR', 'EN', 'VU'] as const).filter((c) => opts[c]);
 }
 
 function samePoint(
@@ -129,6 +152,9 @@ export default function SpeciesDetailPage() {
   const [nameLocked, setNameLocked] = useState(false);
   const [placeLabel, setPlaceLabel] = useState('');
   const [legalOpen, setLegalOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportOpts, setReportOpts] = useState<ReportOpts>(DEFAULT_REPORT_OPTS);
+  const [draftOpts, setDraftOpts] = useState<ReportOpts>(DEFAULT_REPORT_OPTS);
   const started = useRef(false);
 
   const load = useCallback(async () => {
@@ -151,13 +177,15 @@ export default function SpeciesDetailPage() {
   }, [load]);
 
   useEffect(() => {
-    if (!legalOpen) return;
+    if (!legalOpen && !reportOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLegalOpen(false);
+      if (e.key !== 'Escape') return;
+      setLegalOpen(false);
+      setReportOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [legalOpen]);
+  }, [legalOpen, reportOpen]);
 
   const draftRadii = useThird ? [r1, r2, r3] : [r1, r2];
   const savedPoint = project?.center?.coordinates
@@ -233,12 +261,21 @@ export default function SpeciesDetailPage() {
     }
   }
 
-  async function downloadPdf() {
+  async function downloadPdf(opts: ReportOpts) {
     if (!id) return;
+    const categories = selectedCats(opts);
+    if (!categories.length) {
+      setError('Select at least one IUCN type');
+      return;
+    }
     setPdfBusy(true);
     setError('');
     try {
-      const blob = await api.downloadSpeciesReportPdf(id);
+      const blob = await api.downloadSpeciesReportPdf(id, {
+        categories,
+        sources: opts.sources,
+        legal: opts.legal,
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -252,6 +289,23 @@ export default function SpeciesDetailPage() {
     }
   }
 
+  function openReportModal() {
+    setDraftOpts(reportOpts);
+    setReportOpen(true);
+  }
+
+  async function generateReport() {
+    const categories = selectedCats(draftOpts);
+    if (!categories.length) {
+      setError('Select at least one IUCN type');
+      return;
+    }
+    setError('');
+    setReportOpts(draftOpts);
+    setReportOpen(false);
+    if (canPdf) await downloadPdf(draftOpts);
+  }
+
   const pkg = (project?.report?.package || project?.result || {}) as Pkg;
   const point = draftPoint;
   const radii = uniqueRadii(draftRadii);
@@ -262,14 +316,6 @@ export default function SpeciesDetailPage() {
   const runRadii = pkg.site?.radiiKm || project?.radiiKm || radii;
   const runOuter = runRadii[runRadii.length - 1];
   const runPlace = pkg.site?.locationLabel || project?.locationLabel || '';
-  const shortSummary =
-    pkg.totals?.species != null
-      ? `${pkg.totals.species} threatened species (CR ${pkg.totals.CR ?? 0}, EN ${pkg.totals.EN ?? 0}, VU ${pkg.totals.VU ?? 0}) recorded within ${runOuter ?? '—'} km${runPlace ? ` of ${runPlace}` : ''}. ${pkg.totals.protectedAreas ?? 0} nearby protected sites.`
-      : (project?.report?.summary || '').replace(
-          /\s*Occurrence-based screening[^.]*\./i,
-          ''
-        ).trim();
-
   const speciesByCat = useMemo(() => {
     const list = pkg.species || [];
     return {
@@ -278,6 +324,21 @@ export default function SpeciesDetailPage() {
       VU: list.filter((s) => s.cat === 'VU'),
     };
   }, [pkg.species]);
+  const includedCats = selectedCats(reportOpts);
+  const shownCount = includedCats.reduce(
+    (n, c) => n + speciesByCat[c].length,
+    0
+  );
+  const catSummary = includedCats
+    .map((c) => `${c} ${speciesByCat[c].length}`)
+    .join(', ');
+  const shortSummary =
+    pkg.totals?.species != null
+      ? `${shownCount} threatened species (${catSummary}) recorded within ${runOuter ?? '—'} km${runPlace ? ` of ${runPlace}` : ''}. ${pkg.totals.protectedAreas ?? 0} nearby protected sites.`
+      : (project?.report?.summary || '').replace(
+          /\s*Occurrence-based screening[^.]*\./i,
+          ''
+        ).trim();
 
   return (
     <AppShell>
@@ -290,7 +351,7 @@ export default function SpeciesDetailPage() {
             <h1 className="text-2xl font-bold">{displayTitle}</h1>
             <ProductBadge productId="species_screening" />
             {dirty && (
-              <span className="text-[11px] font-medium uppercase tracking-wide text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-ink bg-butter border border-line px-1.5 py-0.5 rounded-md">
                 Selection changed
               </span>
             )}
@@ -310,7 +371,7 @@ export default function SpeciesDetailPage() {
             type="button"
             disabled={busy || !point}
             onClick={() => void runScreen()}
-            className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-medium disabled:opacity-50"
+            className="btn-primary text-sm"
           >
             {busy
               ? 'Screening…'
@@ -320,26 +381,25 @@ export default function SpeciesDetailPage() {
                   ? 'Re-run screening'
                   : 'Run screening'}
           </button>
-          {project?.report && canPdf && (
+          {project?.report && (
             <button
               type="button"
               disabled={pdfBusy || busy}
-              onClick={() => void downloadPdf()}
-              className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-medium disabled:opacity-50"
+              onClick={openReportModal}
+              className="btn-secondary text-sm"
             >
-              {pdfBusy ? 'Preparing PDF…' : dirty ? 'PDF of last run' : 'Download PDF'}
+              {pdfBusy
+                ? 'Preparing PDF…'
+                : dirty
+                  ? 'Generate report of last run'
+                  : 'Generate report'}
             </button>
-          )}
-          {project?.report && !canPdf && (
-            <span className="px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-sm">
-              PDF (upgrade to download)
-            </span>
           )}
           {project?.report && (
             <button
               type="button"
               onClick={() => setLegalOpen(true)}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium"
+              className="btn-secondary text-sm"
             >
               Sources & legal
             </button>
@@ -348,10 +408,10 @@ export default function SpeciesDetailPage() {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+        <p className="mb-4 alert-error">{error}</p>
       )}
       {project?.errorMessage && !busy && (
-        <p className="mb-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+        <p className="mb-4 alert-error">
           {project.errorMessage}
         </p>
       )}
@@ -368,7 +428,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {point && (
-        <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="mb-6 card p-4">
           <div className="mb-3 flex flex-wrap items-end gap-3">
             <label className="text-sm min-w-[220px] flex-1">
               Report name
@@ -378,7 +438,7 @@ export default function SpeciesDetailPage() {
                   setDraftName(e.target.value);
                   setNameLocked(true);
                 }}
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                className="field mt-1 py-1.5"
               />
             </label>
             <label className="text-sm">
@@ -397,7 +457,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r1}
                 onChange={(e) => setR1(Number(e.target.value))}
-                className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm">
@@ -416,7 +476,7 @@ export default function SpeciesDetailPage() {
                 max={50}
                 value={r2}
                 onChange={(e) => setR2(Number(e.target.value))}
-                className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
               />
             </label>
             <label className="text-sm flex items-center gap-2 pb-2">
@@ -444,7 +504,7 @@ export default function SpeciesDetailPage() {
                   max={50}
                   value={r3}
                   onChange={(e) => setR3(Number(e.target.value))}
-                  className="mt-1 w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                  className="mt-1 w-20 rounded-md border border-line bg-cream px-2 py-1 text-sm"
                 />
               </label>
             )}
@@ -483,7 +543,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {dirty && project?.report && (
-        <p className="mb-4 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <p className="mb-4 text-sm text-ink bg-butter border border-line rounded-md px-3 py-2">
           Point, radii, or name changed. The tables below are from the last run.
           Click <span className="font-medium">Apply and rerun</span> to regenerate
           the report and PDF from this selection.
@@ -491,7 +551,7 @@ export default function SpeciesDetailPage() {
       )}
 
       {shortSummary && (
-        <div className="mb-6 rounded-xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-6 card px-4 py-3 flex flex-wrap items-start justify-between gap-3">
           <p className="text-sm text-slate-700 max-w-3xl">{shortSummary}</p>
           <button
             type="button"
@@ -505,29 +565,40 @@ export default function SpeciesDetailPage() {
 
       {pkg.charts && (
         <div className="grid md:grid-cols-2 gap-4 mb-6">
-          <PieChart
-            title="Threatened species by IUCN category"
-            slices={pkg.charts.categorySlices || []}
-            unit="taxa"
-          />
-          <HorizontalBarChart
-            title="Species count by radius"
-            bars={pkg.charts.ringBars || []}
-            unit="taxa"
-            xAxis={{ label: 'Threatened taxa recorded' }}
-          />
+          <div className="card p-4">
+            <PieChart
+              title="Threatened species by IUCN category"
+              slices={includedCats.map((c) => ({
+                label: c,
+                value: speciesByCat[c].length,
+                color: CAT_COLORS[c],
+              }))}
+              unit="taxa"
+            />
+          </div>
+          <div className="card p-4">
+            <HorizontalBarChart
+              title="Species count by radius"
+              bars={(pkg.charts.ringBars || []).map((b, i) => ({
+                ...b,
+                color: RING_COLORS[i] || RING_COLORS[0],
+              }))}
+              unit="taxa"
+              xAxis={{ label: 'Threatened taxa recorded' }}
+            />
+          </div>
         </div>
       )}
 
       {pkg.rings && (
-        <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200">
+        <div className="card mb-6 overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="bg-paper text-left text-ink/70">
               <tr>
                 <th className="px-3 py-2">Radius</th>
                 <th className="px-3 py-2">Species</th>
                 <th className="px-3 py-2">New in ring</th>
-                <th className="px-3 py-2">CR / EN / VU</th>
+                <th className="px-3 py-2">{includedCats.join(' / ') || 'Types'}</th>
                 <th className="px-3 py-2">OSM sites</th>
               </tr>
             </thead>
@@ -538,7 +609,9 @@ export default function SpeciesDetailPage() {
                   <td className="px-3 py-2">{r.speciesCount}</td>
                   <td className="px-3 py-2">{r.newSpeciesCount}</td>
                   <td className="px-3 py-2">
-                    {r.byCategory.CR} / {r.byCategory.EN} / {r.byCategory.VU}
+                    {includedCats
+                      .map((c) => r.byCategory[c] ?? 0)
+                      .join(' / ')}
                   </td>
                   <td className="px-3 py-2">{r.protectedAreaCount}</td>
                 </tr>
@@ -548,7 +621,7 @@ export default function SpeciesDetailPage() {
         </div>
       )}
 
-      {(['CR', 'EN', 'VU'] as const).map((cat) => (
+      {includedCats.map((cat) => (
         <section key={cat} className="mb-6">
           <h2 className="font-semibold text-slate-900 mb-2">
             {cat === 'CR' ? 'Critically Endangered' : cat === 'EN' ? 'Endangered' : 'Vulnerable'}{' '}
@@ -557,11 +630,11 @@ export default function SpeciesDetailPage() {
           {speciesByCat[cat].length === 0 ? (
             <p className="text-sm text-slate-500">None in this snapshot for the outer radius.</p>
           ) : (
-            <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+            <ul className="card divide-y divide-ink/10">
               {speciesByCat[cat].slice(0, 60).map((s) => (
                 <li key={s.key} className="px-3 py-2 text-sm">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass(s.cat)}`}>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass()}`}>
                       {s.cat}
                     </span>
                     <span className="font-medium text-slate-900">{s.canonical}</span>
@@ -569,10 +642,12 @@ export default function SpeciesDetailPage() {
                       {s.className || s.family} · first at {s.innermostKm} km · {s.occurrenceCount} GBIF records
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    Sources:{' '}
-                    {s.sources.slice(0, 3).map((x) => x.title).join('; ') || 'GBIF'}
-                  </div>
+                  {reportOpts.sources && (
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Sources:{' '}
+                      {s.sources.slice(0, 3).map((x) => x.title).join('; ') || 'GBIF'}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -600,6 +675,175 @@ export default function SpeciesDetailPage() {
         </section>
       )}
 
+      {reportOpts.sources && pkg.sources && pkg.sources.length > 0 && (
+        <section className="mb-6 card p-5">
+          <h2 className="font-semibold text-slate-900 mb-2">Sources</h2>
+          <ul className="space-y-2 text-sm">
+            {pkg.sources.map((s) => (
+              <li key={s.name}>
+                <a
+                  href={s.url}
+                  className="text-slate-800 font-medium underline underline-offset-2"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {s.name}
+                </a>
+                <span className="text-slate-500">
+                  {' '}
+                  — {s.role}. License: {s.license}.
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {reportOpts.legal && (
+        <section className="mb-6 card p-5 space-y-3 text-sm text-slate-700">
+          <h2 className="font-semibold text-slate-900">Legal notes</h2>
+          <p>
+            {pkg.disclaimer ||
+              'Occurrence-based screening of GBIF threatened-species records and OSM protected-site centers. Absence of records is not absence of species.'}
+          </p>
+          {pkg.documentControl?.notFor && pkg.documentControl.notFor.length > 0 && (
+            <p>
+              <span className="font-medium text-slate-900">Not a substitute for: </span>
+              {pkg.documentControl.notFor.join(' · ')}.
+            </p>
+          )}
+          <p>
+            Uses India GBIF occurrences with IUCN categories CR, EN, or VU (CC0 and CC BY
+            only) and OSM protected-site names (ODbL). Does not use IUCN range polygons,
+            WDPA, KBA, or IBAT.
+          </p>
+        </section>
+      )}
+
+      {reportOpen && (
+        <div
+          className="fixed inset-0 z-[2000] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8"
+          onClick={() => setReportOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="species-report-title"
+            className="relative w-full max-w-lg card my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <h2 id="species-report-title" className="text-lg font-semibold text-slate-900">
+                  Generate report
+                </h2>
+                <p className="text-sm text-ink/60 mt-1">
+                  Choose which IUCN types to include, and whether sources or legal notes
+                  belong in the report.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-paper"
+              >
+                Close
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-5">
+              <fieldset>
+                <legend className="text-sm font-semibold text-ink mb-2">
+                  IUCN types
+                </legend>
+                <div className="space-y-2">
+                  {(
+                    [
+                      ['CR', 'Critically Endangered', speciesByCat.CR.length],
+                      ['EN', 'Endangered', speciesByCat.EN.length],
+                      ['VU', 'Vulnerable', speciesByCat.VU.length],
+                    ] as const
+                  ).map(([key, label, n]) => (
+                    <label key={key} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={draftOpts[key]}
+                        onChange={(e) =>
+                          setDraftOpts((o) => ({ ...o, [key]: e.target.checked }))
+                        }
+                      />
+                      <span>
+                        {label} ({key})
+                        <span className="text-ink/50"> · {n} taxa</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="text-sm font-semibold text-ink mb-2">
+                  Also include
+                </legend>
+                <div className="space-y-2">
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={draftOpts.sources}
+                      onChange={(e) =>
+                        setDraftOpts((o) => ({ ...o, sources: e.target.checked }))
+                      }
+                    />
+                    <span>
+                      <span className="font-medium">Sources</span>
+                      <span className="block text-ink/60 text-xs">
+                        Dataset citations on each taxon and a sources section.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={draftOpts.legal}
+                      onChange={(e) =>
+                        setDraftOpts((o) => ({ ...o, legal: e.target.checked }))
+                      }
+                    />
+                    <span>
+                      <span className="font-medium">Legal notes</span>
+                      <span className="block text-ink/60 text-xs">
+                        Disclaimer, not-for uses, and method. Off by default.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="btn-secondary text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={pdfBusy || selectedCats(draftOpts).length === 0}
+                onClick={() => void generateReport()}
+                className="btn-primary text-sm"
+              >
+                {canPdf
+                  ? pdfBusy
+                    ? 'Preparing PDF…'
+                    : 'Generate PDF'
+                  : 'Apply to report'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {legalOpen && (
         <div
           className="fixed inset-0 z-[2000] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8"
@@ -609,10 +853,10 @@ export default function SpeciesDetailPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="species-legal-title"
-            className="relative w-full max-w-2xl rounded-xl bg-white shadow-xl my-8"
+            className="relative w-full max-w-2xl card my-8"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <h2 id="species-legal-title" className="text-lg font-semibold text-slate-900">
                 Sources & legal notes
               </h2>

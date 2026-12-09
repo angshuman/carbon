@@ -1,8 +1,15 @@
 import type { Metadata } from 'next';
+import { Source_Sans_3 } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw/dist/leaflet.draw.css';
+
+const sourceSans = Source_Sans_3({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Carbon Capture Estimator',
@@ -22,7 +29,7 @@ export default function RootLayout({
   const runtimeEnv = JSON.stringify({ apiUrl }).replace(/</g, '\\u003c');
 
   return (
-    <html lang="en">
+    <html lang="en" className={sourceSans.variable}>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -30,7 +37,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body>
+      <body className="font-sans">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

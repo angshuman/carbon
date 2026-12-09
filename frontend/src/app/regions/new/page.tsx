@@ -266,7 +266,7 @@ export default function NewRegionPage() {
               <button
                 type="button"
                 onClick={runSearch}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm"
+                className="btn-primary text-sm"
               >
                 Search
               </button>
@@ -342,14 +342,14 @@ export default function NewRegionPage() {
         )}
 
         {error && (
-          <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+          <p className="alert-error">{error}</p>
         )}
 
         <div className="flex gap-2">
           <button
             type="submit"
             disabled={busy}
-            className="px-5 py-2.5 rounded-lg bg-brand-600 text-white font-medium disabled:opacity-60"
+            className="btn-primary"
           >
             {busy ? 'Saving…' : 'Save region'}
           </button>

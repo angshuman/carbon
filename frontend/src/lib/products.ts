@@ -21,6 +21,8 @@ export interface ProductDefinition {
   /** Tailwind-friendly classes for badges */
   badgeClass: string;
   accentClass: string;
+  /** Filled CTA matching the type chip */
+  ctaClass: string;
   /** Primary “create” entry */
   createHref: string;
   createLabel: string;
@@ -37,8 +39,9 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Ground carbon',
     description:
       'Detect land cover, estimate current sequestration, review, and generate client reports.',
-    badgeClass: 'bg-sky-100 text-sky-900 border-sky-200',
-    accentClass: 'text-brand-700',
+    badgeClass: 'bg-sky-200 text-ink',
+    accentClass: 'text-sky-800',
+    ctaClass: 'bg-sky-200 text-ink',
     createHref: '/regions/new',
     createLabel: 'New ground AOI',
     siteListHref: '/regions',
@@ -51,8 +54,9 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Reforestation',
     description:
       'Plantable capacity, species plan, growth×survival carbon, and planting reports.',
-    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-200',
-    accentClass: 'text-emerald-700',
+    badgeClass: 'bg-sage text-ink',
+    accentClass: 'text-emerald-800',
+    ctaClass: 'bg-sage text-ink',
     createHref: '/reforestation/new',
     createLabel: 'New reforestation project',
     siteListHref: '/reforestation',
@@ -65,8 +69,9 @@ export const PRODUCTS: ProductDefinition[] = [
     shortLabel: 'Species',
     description:
       'Point + radii screening of threatened species recorded in India, with sources on every report.',
-    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
-    accentClass: 'text-slate-700',
+    badgeClass: 'bg-butter text-ink',
+    accentClass: 'text-ink',
+    ctaClass: 'bg-butter text-ink',
     createHref: '/species/new',
     createLabel: 'New species screening',
     siteListHref: '/species',
@@ -80,7 +85,7 @@ export function productById(id: string): ProductDefinition | undefined {
 }
 
 export function productBadgeClass(id: string): string {
-  return productById(id)?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200';
+  return productById(id)?.badgeClass || 'bg-paper text-ink';
 }
 
 /** Unified row for Sites tab */

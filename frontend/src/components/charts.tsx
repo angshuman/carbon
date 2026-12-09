@@ -180,7 +180,7 @@ export function BarChart({
       </div>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full max-w-xl border border-slate-100 rounded-lg bg-white"
+        className="w-full max-w-xl border border-line rounded-lg bg-cream"
       >
         {/* grid + Y ticks */}
         {ticks.map((t) => {
@@ -366,7 +366,7 @@ export function HorizontalBarChart({
       </div>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full max-w-xl border border-slate-100 rounded-lg bg-white"
+        className="w-full max-w-xl border border-line rounded-lg bg-cream"
       >
         {ticks.map((t) => {
           const x = toX(t);
@@ -539,7 +539,7 @@ export function LineChart({
       </div>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full max-w-xl border border-slate-100 rounded-lg bg-white"
+        className="w-full max-w-xl border border-line rounded-lg bg-cream"
       >
         {/* grid + ticks */}
         {yTicks.map((t) => {
