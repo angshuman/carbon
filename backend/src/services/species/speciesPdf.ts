@@ -8,8 +8,8 @@ import {
 } from './siteMap';
 import {
   CAT_COLORS,
-  CAT_TINTS,
   CREAM,
+  groupByTaxonomicClass,
   INK,
   LINE,
   PA_FILL,
@@ -64,6 +64,8 @@ type SpeciesPdfPackage = {
     canonical: string;
     cat: string;
     className?: string;
+    family?: string;
+    kingdom?: string;
     innermostKm: number;
     occurrenceCount: number;
     sources: Array<{ title: string; license?: string }>;
@@ -112,6 +114,25 @@ const CAT_LABEL: Record<IucnCat, string> = {
   EN: 'Endangered',
   VU: 'Vulnerable',
 };
+
+const MUTED = '#6B6358';
+const HAIR = '#E4DCD0';
+
+const CELL_SIZE = 8;
+const CELL_PAD_X = 5.5;
+const CELL_PAD_Y = 3;
+const CELL_GAP = 2.5;
+const CELL_H = CELL_SIZE + CELL_PAD_Y * 2;
+const TYPE_COL = 112;
+const TYPE_GAP = 8;
+const TYPE_ROW_GAP = 5;
+
+type SpeciesRow = NonNullable<SpeciesPdfPackage['species']>[number];
+type TypeGroup = { key: string; label: string; rows: SpeciesRow[] };
+
+function groupByType(rows: SpeciesRow[]): TypeGroup[] {
+  return groupByTaxonomicClass(rows);
+}
 
 function parseCats(categories?: IucnCat[]): IucnCat[] {
   const allowed: IucnCat[] = ['CR', 'EN', 'VU'];
@@ -200,18 +221,12 @@ export async function buildSpeciesPdf(
   doc.moveDown(0.45);
 
   sectionHead(ctx, 'Key metrics');
-  drawKpiRow(ctx, [
-    {
-      label: 'Threatened taxa',
-      value: String(species.length),
-      sub: `within ${outer ?? '—'} km`,
-    },
-    ...cats.map((c) => ({
-      label: CAT_LABEL[c],
-      value: String(countFor(c)),
-      sub: `IUCN ${c}`,
-    })),
-  ]);
+  drawKpiStrip(
+    ctx,
+    species.length,
+    cats.map((c) => ({ cat: c, n: countFor(c) })),
+    outer
+  );
 
   if (lat != null && lng != null && radii.length) {
     sectionHead(ctx, 'Site map', 220);
@@ -223,6 +238,29 @@ export async function buildSpeciesPdf(
       protectedAreas: pkg?.protectedAreas || [],
     });
   }
+
+  const scanMin = cats.reduce((h, cat) => {
+    const rows = species.filter((s) => s.cat === cat);
+    const groups = groupByType(rows);
+    const body = rows.length
+      ? groups.reduce(
+          (sum, g) => sum + typeBlockHeight(ctx.doc, g, boxInnerWidth()),
+          0
+        )
+      : 14;
+    return h + 40 + body;
+  }, 24);
+  sectionHead(ctx, 'Expert scan', Math.min(scanMin, CONTENT_BOTTOM - 80));
+  para(
+    ctx,
+    'Scientific names grouped by IUCN category, then taxonomic class.'
+  );
+  for (const cat of cats) {
+    drawCategoryTypeBox(ctx, cat, species.filter((s) => s.cat === cat));
+  }
+
+  sectionHead(ctx, 'Species list');
+  drawSpeciesList(ctx, species, cats, includeSources);
 
   const pieSlices = cats
     .map((c) => ({
@@ -241,36 +279,6 @@ export async function buildSpeciesPdf(
     sectionHead(ctx, 'Concentric buffers');
     drawRingTable(ctx, pkg.rings, cats);
     drawRingBars(ctx, pkg.rings);
-  }
-
-  for (const cat of cats) {
-    const rows = species.filter((s) => s.cat === cat);
-    drawCategoryHighlight(ctx, cat, rows);
-    if (!rows.length) continue;
-    const listed = rows.slice(0, 50);
-    ensureSpace(ctx, 16);
-    ctx.doc
-      .fontSize(8)
-      .fillColor('#6B6358')
-      .text('Occurrence records', MARGIN, ctx.doc.y, { width: CONTENT_W });
-    ctx.doc.moveDown(0.25);
-    for (const s of listed) {
-      const src =
-        includeSources
-          ? s.sources
-              .slice(0, 2)
-              .map((x) => x.title)
-              .join('; ')
-          : '';
-      bullet(
-        ctx,
-        `${s.canonical} (${s.className || 'taxon'}) — first at ${s.innermostKm} km · ${s.occurrenceCount} GBIF India records${src ? ` · ${src}` : ''}`,
-        CAT_COLORS[cat]
-      );
-    }
-    if (rows.length > 50) {
-      para(ctx, `${rows.length - 50} further ${cat} taxa omitted from this PDF.`);
-    }
   }
 
   if (pkg?.protectedAreas?.length) {
@@ -441,125 +449,352 @@ function para(ctx: Ctx, text: string) {
   ctx.doc.moveDown(0.3);
 }
 
-function drawCategoryHighlight(
-  ctx: Ctx,
-  cat: IucnCat,
-  rows: NonNullable<SpeciesPdfPackage['species']>
+function boxInnerWidth(): number {
+  return CONTENT_W - 22;
+}
+
+type NameCell = { text: string; w: number };
+
+function measureNameCells(
+  doc: PDFKit.PDFDocument,
+  names: string[],
+  width: number
+): { rows: NameCell[][]; height: number } {
+  doc.font('Helvetica-Oblique').fontSize(CELL_SIZE);
+  const cells: NameCell[] = names.map((text) => {
+    const tw = doc.widthOfString(text);
+    return { text, w: Math.min(width, Math.ceil(tw + CELL_PAD_X * 2)) };
+  });
+  const rows: NameCell[][] = [];
+  let row: NameCell[] = [];
+  let used = 0;
+  for (const c of cells) {
+    const extra = row.length ? CELL_GAP : 0;
+    if (row.length && used + extra + c.w > width) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+    if (row.length) used += CELL_GAP;
+    row.push(c);
+    used += c.w;
+  }
+  if (row.length) rows.push(row);
+  const height = rows.length
+    ? rows.length * CELL_H + (rows.length - 1) * CELL_GAP
+    : 0;
+  return { rows, height };
+}
+
+function typeBlockHeight(
+  doc: PDFKit.PDFDocument,
+  group: TypeGroup,
+  width: number
+): number {
+  const cellW = Math.max(80, width - TYPE_COL - TYPE_GAP);
+  const names = group.rows.map((s) => s.canonical);
+  const { height } = measureNameCells(doc, names, cellW);
+  return Math.max(CELL_H, height) + TYPE_ROW_GAP;
+}
+
+function paintCategoryPanel(
+  doc: PDFKit.PDFDocument,
+  y0: number,
+  boxH: number,
+  cat: IucnCat
 ) {
   const color = CAT_COLORS[cat];
-  const tint = CAT_TINTS[cat];
-  const bannerH = 44;
-  ensureSpace(ctx, bannerH + 28);
-  const { doc } = ctx;
-  const y = doc.y;
-  const kms = rows.map((s) => s.innermostKm).filter((n) => Number.isFinite(n));
-  const kmLabel = kms.length
-    ? `first recorded ${Math.min(...kms)}–${Math.max(...kms)} km`
-    : 'none in this snapshot';
+  doc.save();
+  doc.rect(MARGIN, y0, CONTENT_W, boxH).fill(CREAM);
+  doc.rect(MARGIN, y0, 3.5, boxH).fill(color);
+  doc.lineWidth(0.7).strokeColor(LINE).rect(MARGIN, y0, CONTENT_W, boxH).stroke();
+  doc.restore();
+}
 
-  doc.roundedRect(MARGIN, y, CONTENT_W, bannerH, 4).fillAndStroke(tint, color);
-  doc.rect(MARGIN, y, 6, bannerH).fill(color);
+function drawCategoryHeaderText(
+  doc: PDFKit.PDFDocument,
+  cat: IucnCat,
+  n: number,
+  y0: number,
+  innerX: number,
+  innerW: number,
+  continued: boolean
+) {
+  const color = CAT_COLORS[cat];
+  const label = continued ? `${CAT_LABEL[cat]}  (continued)` : CAT_LABEL[cat];
   doc
+    .font('Helvetica-Bold')
     .fontSize(8)
     .fillColor(color)
-    .text(cat, MARGIN + 14, y + 8, { width: 28, lineBreak: false });
+    .text(cat, innerX, y0 + 8, { width: 28, lineBreak: false });
   doc
-    .fontSize(11)
+    .font('Helvetica-Bold')
+    .fontSize(10)
     .fillColor(INK)
-    .text(CAT_LABEL[cat], MARGIN + 42, y + 7, {
-      width: CONTENT_W - 110,
+    .text(label, innerX + 30, y0 + 7, {
+      width: innerW - 80,
       lineBreak: false,
     });
   doc
-    .fontSize(16)
-    .fillColor(INK)
-    .text(String(rows.length), MARGIN + CONTENT_W - 62, y + 6, {
-      width: 50,
+    .font('Helvetica')
+    .fontSize(8)
+    .fillColor(MUTED)
+    .text(n ? `${n} taxa` : 'none', innerX + innerW - 56, y0 + 8, {
+      width: 56,
       align: 'right',
       lineBreak: false,
     });
+}
+
+function drawTypeCells(
+  doc: PDFKit.PDFDocument,
+  group: TypeGroup,
+  x: number,
+  w: number,
+  y: number
+): number {
+  const cellW = Math.max(80, w - TYPE_COL - TYPE_GAP);
+  const { rows, height } = measureNameCells(
+    doc,
+    group.rows.map((s) => s.canonical),
+    cellW
+  );
   doc
-    .fontSize(7.5)
-    .fillColor('#6B6358')
-    .text(kmLabel, MARGIN + 42, y + 24, {
-      width: CONTENT_W - 110,
-      lineBreak: false,
-    });
-  doc
+    .font('Helvetica-Bold')
     .fontSize(7)
-    .fillColor('#6B6358')
-    .text('taxa', MARGIN + CONTENT_W - 62, y + 26, {
-      width: 50,
-      align: 'right',
+    .fillColor(MUTED)
+    .text(`${group.label.toUpperCase()}  ·  ${group.rows.length}`, x, y + CELL_PAD_Y, {
+      width: TYPE_COL,
       lineBreak: false,
+      ellipsis: true,
     });
-  doc.y = y + bannerH + 8;
+  let cy = y;
+  for (const row of rows) {
+    let cx = x + TYPE_COL + TYPE_GAP;
+    for (const cell of row) {
+      doc.save();
+      doc
+        .lineWidth(0.55)
+        .strokeColor(LINE)
+        .rect(cx, cy, cell.w, CELL_H)
+        .stroke();
+      doc.restore();
+      doc
+        .font('Helvetica-Oblique')
+        .fontSize(CELL_SIZE)
+        .fillColor(INK)
+        .text(cell.text, cx + CELL_PAD_X, cy + CELL_PAD_Y, {
+          width: cell.w - CELL_PAD_X * 2,
+          lineBreak: false,
+          ellipsis: true,
+        });
+      cx += cell.w + CELL_GAP;
+    }
+    cy += CELL_H + CELL_GAP;
+  }
+  return y + Math.max(CELL_H, height) + TYPE_ROW_GAP;
+}
+
+function drawCategoryTypeBox(ctx: Ctx, cat: IucnCat, rows: SpeciesRow[]) {
+  const { doc } = ctx;
+  const groups = groupByType(rows);
+  const headerH = 20;
+  const padTop = 6;
+  const padBot = 6;
+  const innerX = MARGIN + 12;
+  const innerW = boxInnerWidth();
 
   if (!rows.length) {
-    para(ctx, 'None in this snapshot for the outer radius.');
+    const boxH = padTop + headerH + 14 + padBot;
+    ensureSpace(ctx, boxH + 8);
+    const y0 = doc.y;
+    paintCategoryPanel(doc, y0, boxH, cat);
+    drawCategoryHeaderText(doc, cat, 0, y0, innerX, innerW, false);
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor(MUTED)
+      .text('None in this snapshot for the outer radius.', innerX, y0 + padTop + headerH, {
+        width: innerW,
+      });
+    doc.font('Helvetica');
+    doc.x = MARGIN;
+    doc.y = y0 + boxH + 8;
     return;
   }
 
-  const names = rows.slice(0, 50).map((s) => s.canonical);
-  drawSpeciesChips(ctx, names, color, tint);
-  if (rows.length > 50) {
-    para(ctx, `${rows.length - 50} further names omitted from this highlight.`);
+  const fullBody = groups.reduce(
+    (sum, g) => sum + typeBlockHeight(doc, g, innerW),
+    0
+  );
+  const fullBoxH = padTop + headerH + fullBody + padBot;
+  const pageBody = CONTENT_BOTTOM - 28;
+  if (fullBoxH <= pageBody && doc.y + fullBoxH + 8 > CONTENT_BOTTOM) {
+    addContentPage(ctx);
   }
+
+  let idx = 0;
+  let continued = false;
+  while (idx < groups.length) {
+    const minChunk = headerH + padTop + padBot + 36;
+    if (CONTENT_BOTTOM - doc.y < minChunk) addContentPage(ctx);
+    const y0 = doc.y;
+    const availBody = CONTENT_BOTTOM - y0 - padTop - headerH - padBot;
+    let take = 0;
+    let bodyH = 0;
+    while (idx + take < groups.length) {
+      const h = typeBlockHeight(doc, groups[idx + take], innerW);
+      if (take > 0 && bodyH + h > availBody) break;
+      if (take === 0 && h > availBody) {
+        take = 1;
+        bodyH = h;
+        break;
+      }
+      bodyH += h;
+      take += 1;
+    }
+    if (take === 0) {
+      addContentPage(ctx);
+      continue;
+    }
+    const boxH = padTop + headerH + bodyH + padBot;
+    paintCategoryPanel(doc, y0, boxH, cat);
+    drawCategoryHeaderText(doc, cat, rows.length, y0, innerX, innerW, continued);
+    let y = y0 + padTop + headerH;
+    for (let t = 0; t < take; t++) {
+      y = drawTypeCells(doc, groups[idx + t], innerX, innerW, y);
+    }
+    doc.x = MARGIN;
+    doc.y = y0 + boxH + 8;
+    idx += take;
+    continued = true;
+  }
+  doc.font('Helvetica');
 }
 
-function drawSpeciesChips(
+function drawSpeciesList(
   ctx: Ctx,
-  names: string[],
-  color: string,
-  tint: string
+  species: SpeciesRow[],
+  cats: IucnCat[],
+  includeSources: boolean
 ) {
   const { doc } = ctx;
-  const gapX = 5;
-  const gapY = 5;
-  const padX = 7;
-  const chipH = 16;
-  const maxX = MARGIN + CONTENT_W;
-  doc.font('Helvetica-Oblique').fontSize(8);
-  let x = MARGIN;
-  let y = doc.y;
-
-  for (const name of names) {
-    let label = name;
-    let textW = doc.widthOfString(label);
-    let chipW = textW + padX * 2;
-    if (chipW > CONTENT_W) {
-      while (label.length > 4 && doc.widthOfString(`${label}…`) + padX * 2 > CONTENT_W) {
-        label = label.slice(0, -1);
-      }
-      label = `${label}…`;
-      textW = doc.widthOfString(label);
-      chipW = Math.min(CONTENT_W, textW + padX * 2);
-    }
-    if (x > MARGIN && x + chipW > maxX) {
-      x = MARGIN;
-      y += chipH + gapY;
-    }
-    if (y + chipH > CONTENT_BOTTOM) {
-      addContentPage(ctx);
-      x = MARGIN;
-      y = doc.y;
-    }
-    doc.roundedRect(x, y, chipW, chipH, 2).fillAndStroke(CREAM, color);
-    doc.rect(x, y, 2.5, chipH).fill(color);
+  for (const cat of cats) {
+    const rows = species.filter((s) => s.cat === cat);
+    if (!rows.length) continue;
+    const groups = groupByType(rows);
+    ensureSpace(ctx, 52);
+    const headY = doc.y;
     doc
-      .font('Helvetica-Oblique')
+      .font('Helvetica-Bold')
       .fontSize(8)
+      .fillColor(CAT_COLORS[cat])
+      .text(cat, MARGIN, headY, { width: 22, lineBreak: false });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
       .fillColor(INK)
-      .text(label, x + padX, y + 4, {
-        width: chipW - padX - 3,
+      .text(`${CAT_LABEL[cat]}  ·  ${rows.length}`, MARGIN + 24, headY, {
+        width: CONTENT_W - 24,
         lineBreak: false,
-        ellipsis: true,
       });
-    doc.font('Helvetica');
-    x += chipW + gapX;
+    const ruleY = headY + 14;
+    doc
+      .moveTo(MARGIN, ruleY)
+      .lineTo(MARGIN + CONTENT_W, ruleY)
+      .strokeColor(LINE)
+      .lineWidth(0.5)
+      .stroke();
+    doc.y = ruleY + 8;
+
+    for (const g of groups) {
+      ensureSpace(ctx, 38);
+      doc
+        .font('Helvetica')
+        .fontSize(7.5)
+        .fillColor(MUTED)
+        .text(g.label.toUpperCase(), MARGIN, doc.y, {
+          width: CONTENT_W,
+          lineBreak: false,
+        });
+      doc.y += 13;
+      for (const s of g.rows.slice(0, 80)) {
+        const bits = [
+          `first ${s.innermostKm} km`,
+          `${formatInt(s.occurrenceCount)} rec.`,
+          s.family || '',
+        ].filter(Boolean);
+        const meta = bits.join('  ·  ');
+        const src =
+          includeSources && s.sources?.length
+            ? s.sources
+                .slice(0, 2)
+                .map((x) => x.title)
+                .join('; ')
+            : '';
+        const rowH = src ? 26 : 16;
+        const pageBefore = ctx.page;
+        ensureSpace(ctx, rowH + 2);
+        if (ctx.page !== pageBefore) {
+          doc
+            .font('Helvetica')
+            .fontSize(7.5)
+            .fillColor(MUTED)
+            .text(`${g.label.toUpperCase()}  (continued)`, MARGIN, doc.y, {
+              width: CONTENT_W,
+              lineBreak: false,
+            });
+          doc.y += 13;
+        }
+        const y = doc.y;
+        const nameW = CONTENT_W * 0.52;
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor(INK)
+          .text(s.canonical, MARGIN, y, {
+            width: nameW,
+            lineBreak: false,
+            ellipsis: true,
+          });
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor(MUTED)
+          .text(meta, MARGIN + nameW, y + 0.5, {
+            width: CONTENT_W - nameW,
+            align: 'right',
+            lineBreak: false,
+            ellipsis: true,
+          });
+        if (src) {
+          doc
+            .font('Helvetica')
+            .fontSize(7)
+            .fillColor(MUTED)
+            .text(src, MARGIN, y + 13, {
+              width: CONTENT_W,
+              lineBreak: false,
+              ellipsis: true,
+            });
+        }
+        const lineY = y + rowH - 1;
+        doc
+          .moveTo(MARGIN, lineY)
+          .lineTo(MARGIN + CONTENT_W, lineY)
+          .strokeColor(HAIR)
+          .lineWidth(0.4)
+          .stroke();
+        doc.y = y + rowH;
+      }
+      if (g.rows.length > 80) {
+        para(ctx, `${g.rows.length - 80} further ${g.label.toLowerCase()} omitted.`);
+      }
+      doc.y += 6;
+    }
+    doc.y += 4;
   }
-  doc.x = MARGIN;
-  doc.y = y + chipH + 8;
+  doc.font('Helvetica');
 }
 
 function bullet(ctx: Ctx, text: string, color = '#334155') {
@@ -580,44 +815,63 @@ function bullet(ctx: Ctx, text: string, color = '#334155') {
   ctx.doc.y = y + textH + 3;
 }
 
-function drawKpiRow(
+function drawKpiStrip(
   ctx: Ctx,
-  kpis: Array<{ label: string; value: string; sub: string }>
+  total: number,
+  cats: Array<{ cat: IucnCat; n: number }>,
+  outerKm?: number
 ) {
-  ensureSpace(ctx, 58);
-  const gap = 8;
-  const n = kpis.length;
-  const cardW = (CONTENT_W - gap * (n - 1)) / n;
-  const y = ctx.doc.y;
-  const h = 52;
-  kpis.forEach((k, i) => {
-    const x = MARGIN + i * (cardW + gap);
-    ctx.doc.roundedRect(x, y, cardW, h, 4).fillAndStroke('#f8fafc', '#e2e8f0');
-    ctx.doc
-      .fontSize(7)
-      .fillColor('#64748b')
-      .text(k.label.toUpperCase(), x + 6, y + 6, {
-        width: cardW - 12,
+  const { doc } = ctx;
+  ensureSpace(ctx, 44);
+  const y = doc.y;
+  const h = 36;
+  doc.save();
+  doc.rect(MARGIN, y, CONTENT_W, h).fill(CREAM);
+  doc.lineWidth(0.7).strokeColor(LINE).rect(MARGIN, y, CONTENT_W, h).stroke();
+  doc.restore();
+  const items: Array<{ value: string; label: string; color: string }> = [
+    {
+      value: String(total),
+      label: outerKm != null ? `taxa · ${outerKm} km` : 'taxa',
+      color: INK,
+    },
+    ...cats.map((c) => ({
+      value: String(c.n),
+      label: c.cat,
+      color: CAT_COLORS[c.cat],
+    })),
+  ];
+  const segW = CONTENT_W / items.length;
+  items.forEach((it, i) => {
+    const x = MARGIN + i * segW;
+    if (i > 0) {
+      doc
+        .moveTo(x, y + 8)
+        .lineTo(x, y + h - 8)
+        .strokeColor(LINE)
+        .lineWidth(0.5)
+        .stroke();
+    }
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(14)
+      .fillColor(it.color)
+      .text(it.value, x + 10, y + 5, {
+        width: segW - 16,
         lineBreak: false,
       });
-    ctx.doc
-      .fontSize(13)
-      .fillColor('#0f172a')
-      .text(k.value, x + 6, y + 18, {
-        width: cardW - 12,
-        lineBreak: false,
-        ellipsis: true,
-      });
-    ctx.doc
+    doc
+      .font('Helvetica')
       .fontSize(7)
-      .fillColor('#94a3b8')
-      .text(k.sub, x + 6, y + 36, {
-        width: cardW - 12,
+      .fillColor(MUTED)
+      .text(it.label, x + 10, y + 22, {
+        width: segW - 16,
         lineBreak: false,
-        ellipsis: true,
       });
   });
-  ctx.doc.y = y + h + 10;
+  doc.font('Helvetica');
+  doc.x = MARGIN;
+  doc.y = y + h + 10;
 }
 
 function drawRingTable(
@@ -859,6 +1113,10 @@ function drawSiteMap(
 
 function formatCount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+function formatInt(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
 }
 
 function formatDate(iso: string): string {

@@ -1,5 +1,5 @@
 import type { ScreeningResult } from './types';
-import { CAT_COLORS, RING_COLORS } from './visuals';
+import { CAT_COLORS, RING_COLORS, groupByTaxonomicClass, taxonomicClassLabel, taxonomicClassKey } from './visuals';
 
 export function buildSpeciesReport(opts: {
   name: string;
@@ -32,16 +32,22 @@ export function buildSpeciesReport(opts: {
   const listFor = (cat: 'CR' | 'EN' | 'VU') => {
     const rows = result.species.filter((s) => s.cat === cat);
     if (!rows.length) return `_None in this snapshot._`;
-    return rows
-      .slice(0, 80)
-      .map((s) => {
-        const src = s.sources
-          .slice(0, 3)
-          .map((x) => x.title)
-          .join('; ');
-        return `- **${s.canonical}** (${s.className || s.kingdom || 'taxon'}) — first at ${s.innermostKm} km · GBIF ${s.occurrenceCount} India records · ${src || 'GBIF'}`;
+    return groupByTaxonomicClass(rows)
+      .map((g) => {
+        const items = g.rows
+          .slice(0, 80)
+          .map((s) => {
+            const src = s.sources
+              .slice(0, 3)
+              .map((x) => x.title)
+              .join('; ');
+            const classLabel = taxonomicClassLabel(taxonomicClassKey(s));
+            return `- **${s.canonical}** (${classLabel}${s.family ? ` · ${s.family}` : ''}) — first at ${s.innermostKm} km · GBIF ${s.occurrenceCount} India records · ${src || 'GBIF'}`;
+          })
+          .join('\n');
+        return `### ${g.label} (${g.rows.length})\n\n${items}`;
       })
-      .join('\n');
+      .join('\n\n');
   };
 
   const paLines = result.protectedAreas.length

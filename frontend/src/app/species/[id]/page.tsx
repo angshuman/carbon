@@ -23,7 +23,7 @@ import {
   isPointInIndiaBbox,
 } from '@/lib/geo';
 import { postSse } from '@/lib/sse';
-import { CAT_COLORS, RING_COLORS } from '@/lib/speciesVisuals';
+import { CAT_COLORS, RING_COLORS, groupByTaxonomicClass } from '@/lib/speciesVisuals';
 
 const MapCircle = dynamic(() => import('@/components/MapCircle'), { ssr: false });
 
@@ -69,6 +69,7 @@ type Pkg = {
     cat: string;
     className?: string;
     family?: string;
+    kingdom?: string;
     innermostKm: number;
     occurrenceCount: number;
     sources: Array<{ title: string; license: string; datasetKey: string }>;
@@ -730,78 +731,96 @@ export default function SpeciesDetailPage() {
         </p>
       )}
 
-      {includedCats.map((cat) => (
-        <section key={cat} className="mb-6">
-          <h2 className="font-semibold text-slate-900 mb-2">
+      {includedCats.map((cat) => {
+        const groups = groupByTaxonomicClass(speciesByCat[cat]);
+        return (
+        <section key={cat} className="mb-8">
+          <h2 className="font-semibold text-slate-900 mb-3">
             {cat === 'CR' ? 'Critically Endangered' : cat === 'EN' ? 'Endangered' : 'Vulnerable'}{' '}
             <span className="text-slate-400 font-normal">({speciesByCat[cat].length})</span>
           </h2>
           {speciesByCat[cat].length === 0 ? (
             <p className="text-sm text-slate-500">None in this snapshot for the outer radius.</p>
           ) : (
-            <ul className="card divide-y divide-ink/10">
-              {speciesByCat[cat].slice(0, 60).map((s) => {
-                const media = mediaByKey[String(s.key)];
-                return (
-                  <li key={s.key} className="flex items-center gap-1 hover:bg-paper">
-                    {media?.thumbUrl ? (
-                      <button
-                        type="button"
-                        className="shrink-0 p-2 cursor-zoom-in"
-                        title="Enlarge photo"
-                        onClick={() => setZoomMedia(media)}
-                      >
-                        <img
-                          src={mediaSrc(media.thumbUrl)}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="h-10 w-10 object-cover rounded-sm border border-line bg-paper"
-                          onError={(e) => {
-                            e.currentTarget.style.visibility = 'hidden';
-                          }}
-                        />
-                      </button>
-                    ) : (
-                      <span className="h-10 w-10 m-2 rounded-sm border border-line bg-paper shrink-0" />
-                    )}
-                    <div className="flex-1 min-w-0 px-1 py-2 text-sm">
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass()}`}
-                        >
-                          {s.cat}
-                        </span>
-                        <span className="font-medium text-slate-900 italic">
-                          {s.canonical}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          {s.className || s.family} · first at {s.innermostKm} km ·{' '}
-                          {s.occurrenceCount} GBIF records
-                        </span>
-                      </div>
-                      {reportOpts.sources && (
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          Sources:{' '}
-                          {s.sources.slice(0, 3).map((x) => x.title).join('; ') ||
-                            'GBIF'}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedKey(s.key)}
-                      className="btn-secondary shrink-0 self-center mr-2 px-2.5 py-1 text-xs"
-                      title="India GBIF occurrence map"
-                    >
-                      Map
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="space-y-4">
+              {groups.map((g) => (
+                <div key={g.key}>
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink/50 mb-1.5">
+                    {g.label}{' '}
+                    <span className="font-normal">({g.rows.length})</span>
+                  </h3>
+                  <ul className="card divide-y divide-ink/10">
+                    {g.rows.slice(0, 80).map((s) => {
+                      const media = mediaByKey[String(s.key)];
+                      return (
+                        <li key={s.key} className="flex items-center gap-1 hover:bg-paper">
+                          {media?.thumbUrl ? (
+                            <button
+                              type="button"
+                              className="shrink-0 p-2 cursor-zoom-in"
+                              title="Enlarge photo"
+                              onClick={() => setZoomMedia(media)}
+                            >
+                              <img
+                                src={mediaSrc(media.thumbUrl)}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="h-10 w-10 object-cover rounded-sm border border-line bg-paper"
+                                onError={(e) => {
+                                  e.currentTarget.style.visibility = 'hidden';
+                                }}
+                              />
+                            </button>
+                          ) : (
+                            <span className="h-10 w-10 m-2 rounded-sm border border-line bg-paper shrink-0" />
+                          )}
+                          <div className="flex-1 min-w-0 px-1 py-2 text-sm">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span
+                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass()}`}
+                              >
+                                {s.cat}
+                              </span>
+                              <span className="font-medium text-slate-900 italic">
+                                {s.canonical}
+                              </span>
+                              <span className="text-xs text-slate-500">
+                                {[
+                                  s.family,
+                                  `first at ${s.innermostKm} km`,
+                                  `${s.occurrenceCount.toLocaleString('en-US')} GBIF records`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </div>
+                            {reportOpts.sources && (
+                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                Sources:{' '}
+                                {s.sources.slice(0, 3).map((x) => x.title).join('; ') ||
+                                  'GBIF'}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedKey(s.key)}
+                            className="btn-secondary shrink-0 self-center mr-2 px-2.5 py-1 text-xs"
+                            title="India GBIF occurrence map"
+                          >
+                            Map
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           )}
         </section>
-      ))}
+        );
+      })}
 
       {pkg.protectedAreas && pkg.protectedAreas.length > 0 && (
         <section className="mb-6">
