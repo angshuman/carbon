@@ -11,7 +11,11 @@ import {
   isPointInIndiaBbox,
 } from '../utils/geo';
 import { refreshPlaceDerivedName } from '../services/areaIdentity';
-import { speciesDatasetStatus } from '../services/species/dataset';
+import {
+  occupancyForSpeciesKey,
+  speciesDatasetStatus,
+} from '../services/species/dataset';
+import { mediaForKeys, mediaStatus } from '../services/species/media';
 import { runSpeciesScreenAgent } from '../services/species/screenAgent';
 import { applySpeciesSite } from '../services/species/site';
 import { buildSpeciesPdf } from '../services/species/speciesPdf';
@@ -42,6 +46,29 @@ const siteBodySchema = z.object({
 
 router.get('/dataset', (_req, res) => {
   res.json(speciesDatasetStatus());
+});
+
+router.get('/dataset/media', (req, res) => {
+  const raw = String(req.query.keys || '')
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .slice(0, 400);
+  const status = mediaStatus();
+  res.json({
+    ...status,
+    byKey: raw.length ? mediaForKeys(raw) : {},
+  });
+});
+
+router.get('/dataset/occupancy/:speciesKey', (req, res) => {
+  const speciesKey = Number(req.params.speciesKey);
+  if (!Number.isFinite(speciesKey) || speciesKey <= 0) {
+    throw new AppError('speciesKey must be a positive GBIF key', 400);
+  }
+  const occ = occupancyForSpeciesKey(speciesKey);
+  if (!occ) throw new NotFoundError('Species not in this snapshot');
+  res.json(occ);
 });
 
 router.get('/', async (req, res) => {
@@ -198,7 +225,7 @@ router.get(
         c === 'CR' || c === 'EN' || c === 'VU'
       );
     const truthy = (v: unknown) => v === '1' || v === 'true';
-    const doc = buildSpeciesPdf(
+    const doc = await buildSpeciesPdf(
       project.report.title,
       project.report.summary,
       project.report.bodyMarkdown,

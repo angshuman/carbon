@@ -5,6 +5,11 @@
  * Used by ground reports and reforestation project UX.
  */
 
+const CHART_INK = '#3F3A33';
+const CHART_LINE = '#C9BEB0';
+const CHART_GRID = '#E4DACE';
+const CHART_MUTED = '#6B6358';
+
 export type AxisSpec = {
   label: string;
   unit?: string;
@@ -102,12 +107,18 @@ export function PieChart({
   return (
     <div>
       <div className="text-sm font-medium mb-1">{title}</div>
-      <div className="text-[11px] text-slate-500 mb-2">
+      <div className="text-[11px] text-ink/60 mb-2">
         Values: {unit} · total {formatTick(total)} {unit}
       </div>
       <svg viewBox="0 0 200 200" className="w-48 h-48 mx-auto">
         {paths.map((p) => (
-          <path key={p.label} d={p.d} fill={p.color} />
+          <path
+            key={p.label}
+            d={p.d}
+            fill={p.color}
+            stroke={CHART_INK}
+            strokeWidth={1.2}
+          />
         ))}
       </svg>
       <ul className="text-xs space-y-1 mt-2">
@@ -172,7 +183,7 @@ export function BarChart({
   return (
     <div>
       <div className="text-sm font-medium mb-1">{title}</div>
-      <div className="text-[11px] text-slate-500 mb-2">
+      <div className="text-[11px] text-ink/60 mb-2">
         Y: {yLabel} · range {formatTick(yMin)} – {formatTick(yMax)}
         {yUnit ? ` ${yUnit}` : ''}
         {' · '}
@@ -192,7 +203,7 @@ export function BarChart({
                 y1={y}
                 x2={padL + plotW}
                 y2={y}
-                stroke="#e2e8f0"
+                stroke={CHART_GRID}
                 strokeWidth={1}
               />
               <text
@@ -200,7 +211,7 @@ export function BarChart({
                 y={y + 3}
                 textAnchor="end"
                 fontSize="9"
-                fill="#64748b"
+                fill={CHART_MUTED}
               >
                 {formatTick(t)}
               </text>
@@ -214,7 +225,7 @@ export function BarChart({
           y1={padT}
           x2={padL}
           y2={padT + plotH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
         <line
@@ -222,7 +233,7 @@ export function BarChart({
           y1={padT + plotH}
           x2={padL + plotW}
           y2={padT + plotH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
 
@@ -240,6 +251,8 @@ export function BarChart({
                 width={barW}
                 height={bh}
                 fill={b.color}
+                stroke={CHART_INK}
+                strokeWidth={0.8}
                 rx={2}
               />
               {b.low != null && b.high != null && (
@@ -249,7 +262,7 @@ export function BarChart({
                     y1={toY(b.high)}
                     x2={cx}
                     y2={toY(b.low)}
-                    stroke="#0f172a"
+                    stroke={CHART_INK}
                     strokeWidth={1}
                   />
                   <line
@@ -257,7 +270,7 @@ export function BarChart({
                     y1={toY(b.high)}
                     x2={cx + 4}
                     y2={toY(b.high)}
-                    stroke="#0f172a"
+                    stroke={CHART_INK}
                     strokeWidth={1}
                   />
                   <line
@@ -265,7 +278,7 @@ export function BarChart({
                     y1={toY(b.low)}
                     x2={cx + 4}
                     y2={toY(b.low)}
-                    stroke="#0f172a"
+                    stroke={CHART_INK}
                     strokeWidth={1}
                   />
                 </>
@@ -275,7 +288,7 @@ export function BarChart({
                 y={top - 4}
                 textAnchor="middle"
                 fontSize="8"
-                fill="#475569"
+                fill={CHART_INK}
               >
                 {formatTick(b.value)}
               </text>
@@ -284,7 +297,7 @@ export function BarChart({
                 y={padT + plotH + 14}
                 textAnchor="middle"
                 fontSize="8"
-                fill="#475569"
+                fill={CHART_INK}
               >
                 {b.label.length > 12 ? `${b.label.slice(0, 11)}…` : b.label}
               </text>
@@ -298,7 +311,7 @@ export function BarChart({
           y={padT + plotH / 2}
           textAnchor="middle"
           fontSize="9"
-          fill="#64748b"
+          fill={CHART_MUTED}
           transform={`rotate(-90 14 ${padT + plotH / 2})`}
         >
           {yLabel}
@@ -309,7 +322,7 @@ export function BarChart({
           y={h - 8}
           textAnchor="middle"
           fontSize="9"
-          fill="#64748b"
+          fill={CHART_MUTED}
         >
           {xLabel}
         </text>
@@ -358,7 +371,7 @@ export function HorizontalBarChart({
   return (
     <div>
       <div className="text-sm font-medium mb-1">{title}</div>
-      <div className="text-[11px] text-slate-500 mb-2">
+      <div className="text-[11px] text-ink/60 mb-2">
         X: {xLabel} · range {formatTick(xMin)} – {formatTick(xMax)}
         {xUnit ? ` ${xUnit}` : ''}
         {' · '}
@@ -377,7 +390,7 @@ export function HorizontalBarChart({
                 y1={padT}
                 x2={x}
                 y2={padT + bars.length * rowH}
-                stroke="#e2e8f0"
+                stroke={CHART_GRID}
                 strokeWidth={1}
               />
               <text
@@ -385,7 +398,7 @@ export function HorizontalBarChart({
                 y={padT + bars.length * rowH + 14}
                 textAnchor="middle"
                 fontSize="9"
-                fill="#64748b"
+                fill={CHART_MUTED}
               >
                 {formatTick(t)}
               </text>
@@ -398,7 +411,7 @@ export function HorizontalBarChart({
           y1={padT}
           x2={padL}
           y2={padT + bars.length * rowH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
         <line
@@ -406,7 +419,7 @@ export function HorizontalBarChart({
           y1={padT + bars.length * rowH}
           x2={padL + plotW}
           y2={padT + bars.length * rowH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
 
@@ -421,7 +434,7 @@ export function HorizontalBarChart({
                 y={cy + 3}
                 textAnchor="end"
                 fontSize="9"
-                fill="#475569"
+                fill={CHART_INK}
               >
                 {b.label.length > 14 ? `${b.label.slice(0, 13)}…` : b.label}
               </text>
@@ -431,13 +444,15 @@ export function HorizontalBarChart({
                 width={Math.max(x1 - x0, 1)}
                 height={14}
                 fill={b.color}
+                stroke={CHART_INK}
+                strokeWidth={0.8}
                 rx={2}
               />
               <text
                 x={x1 + 4}
                 y={cy + 3}
                 fontSize="9"
-                fill="#334155"
+                fill={CHART_INK}
               >
                 {formatTick(b.value)}
                 {xUnit ? ` ${xUnit}` : ''}
@@ -451,7 +466,7 @@ export function HorizontalBarChart({
           y={h - 6}
           textAnchor="middle"
           fontSize="9"
-          fill="#64748b"
+          fill={CHART_MUTED}
         >
           {xLabel}
         </text>
@@ -530,7 +545,7 @@ export function LineChart({
   return (
     <div>
       <div className="text-sm font-medium mb-1">{title}</div>
-      <div className="text-[11px] text-slate-500 mb-2">
+      <div className="text-[11px] text-ink/60 mb-2">
         X: {xLabel} · {formatTick(xMin)} – {formatTick(xMax)}
         {xUnit ? ` ${xUnit}` : ''}
         {' · '}
@@ -551,7 +566,7 @@ export function LineChart({
                 y1={y}
                 x2={padL + plotW}
                 y2={y}
-                stroke="#e2e8f0"
+                stroke={CHART_GRID}
                 strokeWidth={1}
               />
               <text
@@ -559,7 +574,7 @@ export function LineChart({
                 y={y + 3}
                 textAnchor="end"
                 fontSize="9"
-                fill="#64748b"
+                fill={CHART_MUTED}
               >
                 {formatTick(t)}
               </text>
@@ -575,7 +590,7 @@ export function LineChart({
                 y1={padT}
                 x2={x}
                 y2={padT + plotH}
-                stroke="#f1f5f9"
+                stroke={CHART_GRID}
                 strokeWidth={1}
               />
               <text
@@ -583,7 +598,7 @@ export function LineChart({
                 y={padT + plotH + 14}
                 textAnchor="middle"
                 fontSize="9"
-                fill="#64748b"
+                fill={CHART_MUTED}
               >
                 {formatTick(t)}
               </text>
@@ -597,7 +612,7 @@ export function LineChart({
           y1={padT}
           x2={padL}
           y2={padT + plotH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
         <line
@@ -605,7 +620,7 @@ export function LineChart({
           y1={padT + plotH}
           x2={padL + plotW}
           y2={padT + plotH}
-          stroke="#94a3b8"
+          stroke={CHART_LINE}
           strokeWidth={1.2}
         />
 
@@ -621,7 +636,7 @@ export function LineChart({
           y={padT + plotH / 2}
           textAnchor="middle"
           fontSize="9"
-          fill="#64748b"
+          fill={CHART_MUTED}
           transform={`rotate(-90 14 ${padT + plotH / 2})`}
         >
           {yLabel}
@@ -631,13 +646,13 @@ export function LineChart({
           y={h - 8}
           textAnchor="middle"
           fontSize="9"
-          fill="#64748b"
+          fill={CHART_MUTED}
         >
           {xLabel}
         </text>
       </svg>
       {last && (
-        <div className="text-xs text-slate-500 mt-1">
+        <div className="text-xs text-ink/60 mt-1">
           End (x={formatTick(last.x)}
           {xUnit ? ` ${xUnit}` : ''}): {formatTick(last.y)}
           {yUnit ? ` ${yUnit}` : ''}

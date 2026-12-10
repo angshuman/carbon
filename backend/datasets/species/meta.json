@@ -56,5 +56,11 @@
       "citation": "© OpenStreetMap contributors"
     }
   ],
-  "disclaimer": "Occurrence-based screening, not IUCN range maps, WDPA, or IBAT. Absence of records is not absence of species. Sampling is biased (birds via eBird dominate). Not for IFC PS6 / World Bank ESS6 / TNFD official screening."
+  "disclaimer": "Occurrence-based screening, not IUCN range maps, WDPA, or IBAT. Absence of records is not absence of species. Sampling is biased (birds via eBird dominate). Not for IFC PS6 / World Bank ESS6 / TNFD official screening.",
+  "mediaFile": "media.json",
+  "media": {
+    "species": 1165,
+    "withThumb": 773,
+    "withExtract": 924
+  }
 }

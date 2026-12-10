@@ -11,5 +11,9 @@ Built 2026-12-09T13:57:10.976Z.
 - GBIF datasets: 236
 - OSM protected sites: 1020
 
+Sidecar (not mixed into `species.json`):
+
+- `media.json` — license-checked thumbnails and Wikipedia extracts, keyed by GBIF species key. Built with `npm run species:media -w backend`. Optional binary cache in `.cache/media-thumbs/` (gitignored).
+
 Do not add IUCN range shapefiles, WDPA, or KBA polygons to this folder.
 See `research/india-endangered-species-feasibility.md`.

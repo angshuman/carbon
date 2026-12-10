@@ -12,6 +12,8 @@ import type { PlaceSearchResult } from '@/components/MapDraw';
 import {
   api,
   type ReasoningLogEntry,
+  type SpeciesMediaRecord,
+  type SpeciesOccupancy,
   type SpeciesScreening,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -21,15 +23,9 @@ import {
   isPointInIndiaBbox,
 } from '@/lib/geo';
 import { postSse } from '@/lib/sse';
+import { CAT_COLORS, RING_COLORS } from '@/lib/speciesVisuals';
 
 const MapCircle = dynamic(() => import('@/components/MapCircle'), { ssr: false });
-
-const RING_COLORS = ['#57534e', '#78716c', '#a8a29e'];
-const CAT_COLORS: Record<'CR' | 'EN' | 'VU', string> = {
-  CR: '#57534e',
-  EN: '#78716c',
-  VU: '#a8a29e',
-};
 
 type ReportOpts = {
   CR: boolean;
@@ -125,6 +121,17 @@ function radiiKey(r: number[]): string {
   return [...r].filter((n) => Number.isFinite(n)).sort((a, b) => a - b).join(',');
 }
 
+function mediaSrc(url?: string): string {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    u.search = '';
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 function uniqueRadii(values: number[]): number[] {
   return [...new Set(values.filter((r) => r >= 1 && r <= 50))].sort((a, b) => a - b);
 }
@@ -155,6 +162,13 @@ export default function SpeciesDetailPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportOpts, setReportOpts] = useState<ReportOpts>(DEFAULT_REPORT_OPTS);
   const [draftOpts, setDraftOpts] = useState<ReportOpts>(DEFAULT_REPORT_OPTS);
+  const [selectedKey, setSelectedKey] = useState<number | null>(null);
+  const [occupancy, setOccupancy] = useState<SpeciesOccupancy | null>(null);
+  const [occupancyLoading, setOccupancyLoading] = useState(false);
+  const [mediaByKey, setMediaByKey] = useState<Record<string, SpeciesMediaRecord>>(
+    {}
+  );
+  const [zoomMedia, setZoomMedia] = useState<SpeciesMediaRecord | null>(null);
   const started = useRef(false);
 
   const load = useCallback(async () => {
@@ -177,15 +191,23 @@ export default function SpeciesDetailPage() {
   }, [load]);
 
   useEffect(() => {
-    if (!legalOpen && !reportOpen) return;
+    if (!legalOpen && !reportOpen && !zoomMedia && selectedKey == null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (zoomMedia) {
+        setZoomMedia(null);
+        return;
+      }
+      if (selectedKey != null) {
+        setSelectedKey(null);
+        return;
+      }
       setLegalOpen(false);
       setReportOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [legalOpen, reportOpen]);
+  }, [legalOpen, reportOpen, zoomMedia, selectedKey]);
 
   const draftRadii = useThird ? [r1, r2, r3] : [r1, r2];
   const savedPoint = project?.center?.coordinates
@@ -324,6 +346,87 @@ export default function SpeciesDetailPage() {
       VU: list.filter((s) => s.cat === 'VU'),
     };
   }, [pkg.species]);
+  const speciesKeys = useMemo(
+    () => (pkg.species || []).map((s) => s.key),
+    [pkg.species]
+  );
+
+  useEffect(() => {
+    if (!speciesKeys.length) {
+      setMediaByKey({});
+      return;
+    }
+    let cancelled = false;
+    let timer: number | undefined;
+    const loadMedia = () =>
+      api
+        .speciesMedia(speciesKeys)
+        .then((d) => {
+          if (cancelled) return;
+          setMediaByKey(d.byKey || {});
+          if (d.ready && !d.partial && timer) {
+            window.clearInterval(timer);
+            timer = undefined;
+          }
+        })
+        .catch(() => {
+          /* media sidecar optional while harvest runs */
+        });
+    void loadMedia();
+    timer = window.setInterval(loadMedia, 45_000);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearInterval(timer);
+    };
+  }, [speciesKeys]);
+
+  useEffect(() => {
+    if (selectedKey == null) {
+      setOccupancy(null);
+      setOccupancyLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setOccupancyLoading(true);
+    api
+      .speciesOccupancy(selectedKey)
+      .then((d) => {
+        if (cancelled) return;
+        setOccupancy(d);
+        setOccupancyLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setOccupancy(null);
+        setOccupancyLoading(false);
+      });
+    api
+      .speciesMedia([selectedKey])
+      .then((d) => {
+        if (cancelled) return;
+        setMediaByKey((prev) => ({ ...prev, ...d.byKey }));
+      })
+      .catch(() => {
+        /* optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedKey]);
+
+  const selectedSpecies = (pkg.species || []).find((s) => s.key === selectedKey) || null;
+
+  const occupancyOverlay = useMemo(() => {
+    if (!occupancy || occupancy.speciesKey !== selectedKey) return null;
+    const cat = (occupancy.cat || selectedSpecies?.cat || 'VU') as 'CR' | 'EN' | 'VU';
+    return {
+      cells: occupancy.cells,
+      cellSizeDeg: occupancy.cellSizeDeg,
+      color: CAT_COLORS[cat] || CAT_COLORS.VU,
+      label: occupancy.canonical,
+    };
+  }, [occupancy, selectedKey, selectedSpecies?.cat]);
+
   const includedCats = selectedCats(reportOpts);
   const shownCount = includedCats.reduce(
     (n, c) => n + speciesByCat[c].length,
@@ -621,6 +724,12 @@ export default function SpeciesDetailPage() {
         </div>
       )}
 
+      {pkg.species && pkg.species.length > 0 && (
+        <p className="text-sm text-slate-600 mb-3">
+          Map opens India GBIF occupancy for that taxon. Click a photo to enlarge.
+        </p>
+      )}
+
       {includedCats.map((cat) => (
         <section key={cat} className="mb-6">
           <h2 className="font-semibold text-slate-900 mb-2">
@@ -631,25 +740,64 @@ export default function SpeciesDetailPage() {
             <p className="text-sm text-slate-500">None in this snapshot for the outer radius.</p>
           ) : (
             <ul className="card divide-y divide-ink/10">
-              {speciesByCat[cat].slice(0, 60).map((s) => (
-                <li key={s.key} className="px-3 py-2 text-sm">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass()}`}>
-                      {s.cat}
-                    </span>
-                    <span className="font-medium text-slate-900">{s.canonical}</span>
-                    <span className="text-xs text-slate-500">
-                      {s.className || s.family} · first at {s.innermostKm} km · {s.occurrenceCount} GBIF records
-                    </span>
-                  </div>
-                  {reportOpts.sources && (
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      Sources:{' '}
-                      {s.sources.slice(0, 3).map((x) => x.title).join('; ') || 'GBIF'}
+              {speciesByCat[cat].slice(0, 60).map((s) => {
+                const media = mediaByKey[String(s.key)];
+                return (
+                  <li key={s.key} className="flex items-center gap-1 hover:bg-paper">
+                    {media?.thumbUrl ? (
+                      <button
+                        type="button"
+                        className="shrink-0 p-2 cursor-zoom-in"
+                        title="Enlarge photo"
+                        onClick={() => setZoomMedia(media)}
+                      >
+                        <img
+                          src={mediaSrc(media.thumbUrl)}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-10 w-10 object-cover rounded-sm border border-line bg-paper"
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
+                        />
+                      </button>
+                    ) : (
+                      <span className="h-10 w-10 m-2 rounded-sm border border-line bg-paper shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0 px-1 py-2 text-sm">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${catClass()}`}
+                        >
+                          {s.cat}
+                        </span>
+                        <span className="font-medium text-slate-900 italic">
+                          {s.canonical}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {s.className || s.family} · first at {s.innermostKm} km ·{' '}
+                          {s.occurrenceCount} GBIF records
+                        </span>
+                      </div>
+                      {reportOpts.sources && (
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Sources:{' '}
+                          {s.sources.slice(0, 3).map((x) => x.title).join('; ') ||
+                            'GBIF'}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </li>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedKey(s.key)}
+                      className="btn-secondary shrink-0 self-center mr-2 px-2.5 py-1 text-xs"
+                      title="India GBIF occurrence map"
+                    >
+                      Map
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -841,6 +989,131 @@ export default function SpeciesDetailPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {selectedKey != null && (
+        <div
+          className="fixed inset-0 z-[2000] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8"
+          onClick={() => setSelectedKey(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="occurrence-map-title"
+            className="relative w-full max-w-4xl card my-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div className="min-w-0">
+                <h2 id="occurrence-map-title" className="text-lg font-semibold text-ink">
+                  India occurrence map
+                  {selectedSpecies ? (
+                    <span className="italic font-semibold">
+                      {' '}
+                      — {selectedSpecies.canonical}
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="text-sm text-ink/70 mt-1">
+                  {occupancyLoading
+                    ? 'Loading GBIF occupancy cells…'
+                    : occupancyOverlay
+                      ? `${occupancyOverlay.cells.length} occupied cells at ${occupancyOverlay.cellSizeDeg}° (~5.5 km). Colored dots are India GBIF records. The ink ring is this screening site. Not an IUCN range map.`
+                      : 'No occupancy cells in this snapshot.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedKey(null)}
+                className="rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-paper shrink-0"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-4">
+              <MapCircle
+                key={selectedKey}
+                point={point}
+                radiiKm={[]}
+                occupancy={occupancyOverlay}
+                fit="occupancy"
+                readOnly
+                enableSearch={false}
+                quietBasemap
+                showLegend={false}
+                height="520px"
+              />
+              <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-slate-600">
+                {occupancyOverlay && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full border border-cream"
+                      style={{ background: occupancyOverlay.color }}
+                    />
+                    GBIF occupancy
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-ink bg-cream" />
+                  Screening site
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {zoomMedia && (zoomMedia.fullUrl || zoomMedia.thumbUrl) && (
+        <div
+          className="fixed inset-0 z-[2100] flex items-center justify-center overflow-auto bg-ink/80 p-4"
+          onClick={() => setZoomMedia(null)}
+        >
+          <figure
+            role="dialog"
+            aria-modal="true"
+            aria-label={zoomMedia.canonical || 'Species photo'}
+            className="relative max-w-4xl w-full my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={mediaSrc(zoomMedia.fullUrl) || mediaSrc(zoomMedia.thumbUrl)}
+              alt={zoomMedia.canonical || ''}
+              referrerPolicy="no-referrer"
+              className="max-h-[82vh] w-auto max-w-full mx-auto object-contain rounded-md bg-paper"
+              onError={(e) => {
+                const fallback = mediaSrc(zoomMedia.thumbUrl);
+                if (fallback && e.currentTarget.src !== fallback) {
+                  e.currentTarget.src = fallback;
+                }
+              }}
+            />
+            <figcaption className="mt-2 text-sm text-cream">
+              <span className="italic">{zoomMedia.canonical}</span>
+              {zoomMedia.license ? ` · ${zoomMedia.license}` : ''}
+              {zoomMedia.credit ? ` · ${zoomMedia.credit}` : ''}
+              {zoomMedia.sourceUrl && (
+                <>
+                  {' '}
+                  <a
+                    href={zoomMedia.sourceUrl}
+                    className="underline underline-offset-2"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Source
+                  </a>
+                </>
+              )}
+              <button
+                type="button"
+                className="ml-3 underline underline-offset-2"
+                onClick={() => setZoomMedia(null)}
+              >
+                Close
+              </button>
+            </figcaption>
+          </figure>
         </div>
       )}
 

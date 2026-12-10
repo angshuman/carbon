@@ -1,4 +1,5 @@
 import type { ScreeningResult } from './types';
+import { CAT_COLORS, RING_COLORS } from './visuals';
 
 export function buildSpeciesReport(opts: {
   name: string;
@@ -125,14 +126,14 @@ ${paLines}
     disclaimer: result.disclaimer,
     charts: {
       categorySlices: [
-        { label: 'CR', value: cr, color: '#57534e' },
-        { label: 'EN', value: en, color: '#78716c' },
-        { label: 'VU', value: vu, color: '#a8a29e' },
+        { label: 'CR', value: cr, color: CAT_COLORS.CR },
+        { label: 'EN', value: en, color: CAT_COLORS.EN },
+        { label: 'VU', value: vu, color: CAT_COLORS.VU },
       ],
-      ringBars: result.rings.map((r) => ({
+      ringBars: result.rings.map((r, i) => ({
         label: `${r.radiusKm} km`,
         value: r.speciesCount,
-        color: '#475569',
+        color: RING_COLORS[i] || RING_COLORS[0],
       })),
     },
   };

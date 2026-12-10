@@ -10,7 +10,8 @@
     "seed": "tsx src/seed.ts",
     "stripe:setup": "tsx src/scripts/setupStripe.ts",
     "stripe:bootstrap": "tsx src/scripts/bootstrapStripeLocal.ts",
-    "species:build": "tsx src/scripts/buildSpeciesDataset.ts"
+    "species:build": "tsx src/scripts/buildSpeciesDataset.ts",
+    "species:media": "tsx src/scripts/buildSpeciesMedia.ts"
   },
   "dependencies": {
     "@google/earthengine": "1.7.53",

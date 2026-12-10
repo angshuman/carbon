@@ -71,6 +71,16 @@ h3,
   font-family: inherit;
 }
 
+/* Occupancy modal: mute OSM so GBIF dots read first. */
+.species-occ-map .leaflet-tile-pane {
+  filter: grayscale(1) contrast(0.62) brightness(1.32);
+  opacity: 0.42;
+}
+.species-occ-map .leaflet-control-attribution {
+  background: rgba(255, 250, 243, 0.9);
+  color: #3f3a33;
+}
+
 /*
  * Leaflet.draw toolbar icons
  * Package CSS points at relative images/spritesheet.png which Next.js cannot

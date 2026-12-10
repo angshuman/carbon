@@ -14,6 +14,9 @@ import L from 'leaflet';
 import { api } from '@/lib/api';
 import { INDIA_BBOX, isPointInIndiaBbox } from '@/lib/geo';
 import type { PlaceSearchResult, MapSearchTarget } from '@/components/MapDraw';
+import { PA_FILL, PA_STROKE, RING_COLORS } from '@/lib/speciesVisuals';
+
+export { RING_COLORS };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -26,14 +29,19 @@ L.Icon.Default.mergeOptions({
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
 });
 
-export const RING_COLORS = ['#57534e', '#78716c', '#a8a29e'];
-
 export type ProtectedSiteMarker = {
   name: string;
   lat: number;
   lng: number;
   kind?: string;
   distanceKm?: number;
+};
+
+export type OccupancyOverlay = {
+  cells: [number, number][];
+  cellSizeDeg: number;
+  color: string;
+  label?: string;
 };
 
 type Props = {
@@ -46,6 +54,12 @@ type Props = {
   readOnly?: boolean;
   enableSearch?: boolean;
   protectedAreas?: ProtectedSiteMarker[];
+  occupancy?: OccupancyOverlay | null;
+  /** site = screening rings; occupancy = India GBIF cells (or India bbox if empty). */
+  fit?: 'site' | 'occupancy';
+  caption?: string;
+  quietBasemap?: boolean;
+  showLegend?: boolean;
 };
 
 /** Geographic bounds for a meter-radius circle. Avoids L.Circle.getBounds(), which needs the layer on a map. */
@@ -79,27 +93,69 @@ function fitMap(
   });
 }
 
+function occupancyBounds(
+  cells: [number, number][],
+  cellSizeDeg: number
+): L.LatLngBounds | null {
+  if (!cells.length) return null;
+  let south = Infinity;
+  let west = Infinity;
+  let north = -Infinity;
+  let east = -Infinity;
+  for (const [ilat, ilng] of cells) {
+    south = Math.min(south, ilat * cellSizeDeg);
+    north = Math.max(north, (ilat + 1) * cellSizeDeg);
+    west = Math.min(west, ilng * cellSizeDeg);
+    east = Math.max(east, (ilng + 1) * cellSizeDeg);
+  }
+  if (!Number.isFinite(south)) return null;
+  return L.latLngBounds([south, west], [north, east]);
+}
+
+function indiaBounds(): L.LatLngBounds {
+  return L.latLngBounds(
+    [INDIA_BBOX.south, INDIA_BBOX.west],
+    [INDIA_BBOX.north, INDIA_BBOX.east]
+  );
+}
+
 function FitTarget({
   point,
   radiiKm,
+  occupancy,
+  fit = 'site',
 }: {
   point: { lat: number; lng: number } | null;
   radiiKm: number[];
+  occupancy?: OccupancyOverlay | null;
+  fit?: 'site' | 'occupancy';
 }) {
   const map = useMap();
   const lat = point?.lat;
   const lng = point?.lng;
   const radiiKey = radiiKm.join(',');
+  const occKey = occupancy?.cells.length
+    ? `${occupancy.cellSizeDeg}:${occupancy.cells.length}:${occupancy.cells[0]?.join(',')}`
+    : '';
   useEffect(() => {
+    if (fit === 'occupancy') {
+      const occ = occupancy?.cells.length
+        ? occupancyBounds(occupancy.cells, occupancy.cellSizeDeg)
+        : null;
+      if (occ) {
+        if (lat != null && lng != null) occ.extend([lat, lng]);
+        const n = occupancy?.cells.length || 0;
+        fitMap(map, occ, {
+          padding: [28, 28],
+          maxZoom: n > 400 ? 5 : n > 80 ? 6 : 8,
+        });
+        return;
+      }
+      fitMap(map, indiaBounds(), { padding: [24, 24], maxZoom: 5 });
+      return;
+    }
     if (lat == null || lng == null) {
-      fitMap(
-        map,
-        [
-          [INDIA_BBOX.south, INDIA_BBOX.west],
-          [INDIA_BBOX.north, INDIA_BBOX.east],
-        ],
-        { padding: [24, 24], maxZoom: 6 }
-      );
+      fitMap(map, indiaBounds(), { padding: [24, 24], maxZoom: 6 });
       return;
     }
     const maxKm = Math.max(
@@ -113,8 +169,32 @@ function FitTarget({
       padding: [36, 36],
       maxZoom: 12,
     });
-  }, [lat, lng, radiiKey, map]);
+  }, [lat, lng, radiiKey, occKey, occupancy, fit, map]);
   return null;
+}
+
+function OccupancyLayer({ occupancy }: { occupancy?: OccupancyOverlay | null }) {
+  if (!occupancy?.cells.length) return null;
+  const { cells, cellSizeDeg, color } = occupancy;
+  const radius = cells.length > 400 ? 6 : cells.length > 120 ? 7 : 8;
+  return (
+    <>
+      {cells.map(([ilat, ilng]) => (
+        <CircleMarker
+          key={`${ilat}:${ilng}`}
+          center={[(ilat + 0.5) * cellSizeDeg, (ilng + 0.5) * cellSizeDeg]}
+          radius={radius}
+          pathOptions={{
+            color: '#FFFAF3',
+            weight: 1.75,
+            fillColor: color,
+            fillOpacity: 0.95,
+          }}
+          interactive={false}
+        />
+      ))}
+    </>
+  );
 }
 
 function FlyToSearch({ target }: { target: MapSearchTarget | null }) {
@@ -155,6 +235,11 @@ export default function MapCircle({
   readOnly = false,
   enableSearch = true,
   protectedAreas = [],
+  occupancy = null,
+  fit = 'site',
+  caption,
+  quietBasemap = false,
+  showLegend = true,
 }: Props) {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -194,7 +279,9 @@ export default function MapCircle({
   }
 
   return (
-    <div className="relative overflow-hidden card">
+    <div
+      className={`relative overflow-hidden card${quietBasemap ? ' species-occ-map' : ''}`}
+    >
       {enableSearch && !readOnly && (
         <div className="absolute z-[500] top-3 left-3 right-3 md:right-auto md:w-[360px]">
           <div className="flex gap-0 rounded-md bg-cream border border-line overflow-hidden shadow-neo-sm">
@@ -268,8 +355,9 @@ export default function MapCircle({
           enabled={!readOnly}
           onPick={(lat, lng) => onPointChange?.(lat, lng)}
         />
-        <FitTarget point={point} radiiKm={radiiKm} />
+        <FitTarget point={point} radiiKm={radiiKm} occupancy={occupancy} fit={fit} />
         <FlyToSearch target={flyTarget} />
+        <OccupancyLayer occupancy={occupancy} />
         {point &&
           sortedRadii.map((r, i) => {
             const color = RING_COLORS[sortedRadii.length - 1 - i] || RING_COLORS[0];
@@ -287,31 +375,48 @@ export default function MapCircle({
               />
             );
           })}
-        {point && <Marker position={[point.lat, point.lng]} />}
+        {point && quietBasemap && (
+          <CircleMarker
+            center={[point.lat, point.lng]}
+            radius={8}
+            pathOptions={{
+              color: '#3F3A33',
+              weight: 2.5,
+              fillColor: '#FFFAF3',
+              fillOpacity: 1,
+            }}
+            interactive={false}
+          />
+        )}
+        {point && !quietBasemap && <Marker position={[point.lat, point.lng]} />}
         {protectedAreas.map((p) => (
           <CircleMarker
             key={`${p.lat},${p.lng},${p.name}`}
             center={[p.lat, p.lng]}
             radius={6}
-            pathOptions={{ color: '#14532d', fillColor: '#22c55e', fillOpacity: 0.9 }}
+            pathOptions={{ color: PA_STROKE, fillColor: PA_FILL, fillOpacity: 0.9 }}
           />
         ))}
       </MapContainer>
 
-      <div className="absolute z-[400] bottom-3 left-3 rounded-lg bg-white/95 border border-slate-200 shadow px-2.5 py-1.5 text-[11px] text-slate-600 max-w-[320px]">
-        {readOnly ? (
-          <div>Concentric buffers · green dots = nearby protected sites.</div>
-        ) : (
-          <div>
-            Click the map or search to set a point. India only.
-            {point && !inIndia && (
-              <div className="text-red-600 font-medium mt-0.5">
-                Point is outside the India screening bbox.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {showLegend && (
+        <div className="absolute z-[400] bottom-3 left-3 rounded-lg bg-white/95 border border-slate-200 shadow px-2.5 py-1.5 text-[11px] text-slate-600 max-w-[360px]">
+          {caption ? (
+            <div className="text-ink">{caption}</div>
+          ) : readOnly ? (
+            <div>Concentric buffers · green dots = nearby protected sites.</div>
+          ) : (
+            <div>
+              Click the map or search to set a point. India only.
+              {point && !inIndia && (
+                <div className="text-red-600 font-medium mt-0.5">
+                  Point is outside the India screening bbox.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

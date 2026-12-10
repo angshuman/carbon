@@ -733,8 +733,30 @@ export const api = {
       ready: boolean;
       version?: string;
       counts?: Record<string, number>;
+      media?: {
+        ready: boolean;
+        version?: string;
+        counts?: { species: number; withThumb: number; withExtract: number };
+      };
       error?: string;
     }>('/species/dataset'),
+
+  speciesMedia: (keys: number[]) => {
+    const q = keys
+      .filter((k) => Number.isFinite(k) && k > 0)
+      .slice(0, 400)
+      .join(',');
+    return request<{
+      ready: boolean;
+      version?: string;
+      partial?: boolean;
+      counts?: { species: number; withThumb: number; withExtract: number };
+      byKey: Record<string, SpeciesMediaRecord>;
+    }>(`/species/dataset/media${q ? `?keys=${q}` : ''}`);
+  },
+
+  speciesOccupancy: (speciesKey: number) =>
+    request<SpeciesOccupancy>(`/species/dataset/occupancy/${speciesKey}`),
 
   listSpeciesScreenings: () =>
     request<{ projects: SpeciesScreening[] }>('/species'),
@@ -838,6 +860,27 @@ export interface ReforestationProject {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type SpeciesMediaRecord = {
+  key: number;
+  canonical: string;
+  thumbUrl?: string;
+  fullUrl?: string;
+  license: string;
+  credit?: string;
+  source: 'wikimedia' | 'gbif';
+  sourceUrl?: string;
+  extract?: string;
+};
+
+export type SpeciesOccupancy = {
+  speciesKey: number;
+  canonical: string;
+  cat: 'CR' | 'EN' | 'VU';
+  cellSizeDeg: number;
+  cellCount: number;
+  cells: [number, number][];
+};
 
 export interface SpeciesScreening {
   _id: string;

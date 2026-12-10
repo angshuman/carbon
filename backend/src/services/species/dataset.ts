@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { distanceMeters } from '../../utils/geo';
+import { mediaStatus } from './media';
 import type {
   DatasetRecord,
   IucnCat,
@@ -13,16 +14,22 @@ const DATA_DIR = path.resolve(__dirname, '../../../datasets/species');
 
 type GridFile = { cellSizeDeg: number; cells: Record<string, number[]> };
 
+/** Occupied cell as [ilat, ilng] on the 0.05° India grid. */
+export type OccupancyCell = [number, number];
+
 let loaded:
   | {
       meta: SpeciesMeta;
       species: SpeciesRecord[];
+      speciesByKey: Map<number, SpeciesRecord>;
       datasets: DatasetRecord[];
       datasetByKey: Map<string, DatasetRecord>;
       grid: GridFile;
       protectedAreas: ProtectedAreaRecord[];
     }
   | null = null;
+
+let occupancyBySpeciesKey: Map<number, OccupancyCell[]> | null = null;
 
 function readJson<T>(name: string): T {
   const p = path.join(DATA_DIR, name);
@@ -44,23 +51,77 @@ export function loadSpeciesDataset() {
   loaded = {
     meta,
     species,
+    speciesByKey: new Map(species.map((s) => [s.key, s])),
     datasets,
     datasetByKey: new Map(datasets.map((d) => [d.key, d])),
     grid,
     protectedAreas,
   };
+  occupancyBySpeciesKey = null;
   return loaded;
+}
+
+function occupancyIndex(): Map<number, OccupancyCell[]> {
+  const d = loadSpeciesDataset();
+  if (occupancyBySpeciesKey) return occupancyBySpeciesKey;
+  const index = new Map<number, OccupancyCell[]>();
+  for (const [cell, idxs] of Object.entries(d.grid.cells)) {
+    const colon = cell.indexOf(':');
+    const ilat = Number(cell.slice(0, colon));
+    const ilng = Number(cell.slice(colon + 1));
+    if (!Number.isFinite(ilat) || !Number.isFinite(ilng)) continue;
+    for (const idx of idxs) {
+      const sp = d.species[idx];
+      if (!sp) continue;
+      let arr = index.get(sp.key);
+      if (!arr) {
+        arr = [];
+        index.set(sp.key, arr);
+      }
+      arr.push([ilat, ilng]);
+    }
+  }
+  occupancyBySpeciesKey = index;
+  return index;
+}
+
+export function occupancyForSpeciesKey(speciesKey: number): {
+  speciesKey: number;
+  canonical: string;
+  cat: IucnCat;
+  cellSizeDeg: number;
+  cellCount: number;
+  cells: OccupancyCell[];
+} | null {
+  const d = loadSpeciesDataset();
+  const sp = d.speciesByKey.get(speciesKey);
+  if (!sp) return null;
+  const cells = occupancyIndex().get(speciesKey) || [];
+  return {
+    speciesKey,
+    canonical: sp.canonical,
+    cat: sp.cat,
+    cellSizeDeg: d.grid.cellSizeDeg,
+    cellCount: cells.length,
+    cells,
+  };
 }
 
 export function speciesDatasetStatus(): {
   ready: boolean;
   version?: string;
   counts?: SpeciesMeta['counts'];
+  media?: ReturnType<typeof mediaStatus>;
   error?: string;
 } {
   try {
     const d = loadSpeciesDataset();
-    return { ready: true, version: d.meta.version, counts: d.meta.counts };
+    return {
+      ready: true,
+      version: d.meta.version,
+      counts: d.meta.counts,
+      media: mediaStatus(),
+    };
   } catch (err) {
     return {
       ready: false,
